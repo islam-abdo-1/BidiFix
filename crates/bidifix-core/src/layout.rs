@@ -1117,7 +1117,7 @@ mod tests {
 
     #[test]
     fn repairs_arabic_typed_on_an_english_layout() {
-        assert_eq!(run("lvpfh hguhgv"), "مرحبا العالم");
+        assert_eq!(run("lvpfh hguhgl"), "مرحبا العالم");
         assert_eq!(run("hkh fpf;"), "انا بحبك");
         assert_eq!(run("h.d;"), "ازيك");
     }
@@ -1155,7 +1155,7 @@ mod tests {
 
     #[test]
     fn layout_repair_is_idempotent() {
-        let once = run("lvpfh hguhgv");
+        let once = run("lvpfh hguhgl");
         assert_eq!(run(&once), once);
     }
 }

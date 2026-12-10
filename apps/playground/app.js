@@ -151,7 +151,7 @@ const EXAMPLES = {
     strictness: "aggressive",
   },
   layoutAr: {
-    text: "lvpfh hguhgv",
+    text: "lvpfh hguhgl",
     strictness: "normal",
   },
   layoutEn: {

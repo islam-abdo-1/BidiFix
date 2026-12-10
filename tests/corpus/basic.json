@@ -176,7 +176,7 @@
     },
     {
       "name": "wrong keyboard arabic",
-      "input": "lvpfh hguhgv",
+      "input": "lvpfh hguhgl",
       "expected": "مرحبا العالم"
     },
     {
