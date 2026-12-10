@@ -1,6 +1,11 @@
 /* Settings window logic. */
 (() => {
-  const { setLang, tr, applyStatic } = window.BidiFixI18n;
+  const i18n = window.BidiFixI18n || {
+    setLang() {},
+    tr: (key) => key,
+    applyStatic() {}
+  };
+  const { setLang, tr, applyStatic } = i18n;
   const tauri = window.__TAURI__;
   const invoke = tauri?.core?.invoke;
 
@@ -160,7 +165,7 @@
     setLang(draft.language);
     applyStatic();
 
-    els.version.textContent = info ? `v${info.version}` : "v0.1.0";
+    els.version.textContent = info ? `v${info.version}` : "v0.1.1";
     els.fixKbd.textContent = draft.shortcut;
 
     for (const button of document.querySelectorAll("[data-lang]")) {

@@ -1,6 +1,12 @@
 /* Manual fixer window logic. */
 (() => {
-  const { setLang, tr, applyStatic, kindLabel } = window.BidiFixI18n;
+  const i18n = window.BidiFixI18n || {
+    setLang() {},
+    tr: (key) => key,
+    applyStatic() {},
+    kindLabel: (kind) => kind
+  };
+  const { setLang, tr, applyStatic, kindLabel } = i18n;
   const tauri = window.__TAURI__;
   const invoke = tauri?.core?.invoke;
   const listen = tauri?.event?.listen;

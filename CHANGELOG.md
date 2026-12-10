@@ -20,6 +20,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Tauri 2 tray app: global fix shortcut with clipboard save/restore, fallback fixer window, settings (shortcuts, autostart, notifications, language), NSIS installer and portable build.
 - Download-first website with a one-line PowerShell installer.
 
+## [0.1.1] - 2026-12-11
+
+### Fixed
+
+- Settings window showed no text: `i18n.js` was not loaded on that page. Both desktop windows now load it, with a defensive fallback.
+- Window background could show the desktop through it; the window surface is now fully opaque.
+
 ## [0.1.0] - TBD
 
 First public development milestone.
