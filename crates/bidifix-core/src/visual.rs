@@ -150,11 +150,20 @@ fn corrected_span(span: &str) -> Option<String> {
         (&word_reverse, word_score)
     };
 
-    if candidate_score > original_score {
+    // Require real evidence, not a single coincidental dictionary word. A
+    // correct span such as "وبعدين احسب ال" reversed starts with "لا", which
+    // is itself a common word, and must not be rewritten on that alone.
+    if candidate_score >= MIN_REVERSE_SCORE && candidate_score > original_score + 10 {
         Some(candidate.to_string())
     } else {
         None
     }
+}
+
+/// Minimum combined common-word/phrase score a reversal must reach. One
+/// common word scores 10 and one known two-word phrase scores 45, so 25
+/// demands at least a phrase-level match or several known words.
+const MIN_REVERSE_SCORE: i32 = 25;
 }
 
 fn score_sequence<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
@@ -185,4 +194,30 @@ fn score_sequence<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
 
 fn reverse_graphemes(text: &str) -> String {
     text.graphemes(true).rev().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{fix, FixOptions};
+
+    fn run(input: &str) -> String {
+        fix(input, &FixOptions::default())
+            .expect("fix succeeds")
+            .text
+    }
+
+    #[test]
+    fn does_not_reverse_correct_arabic_before_a_latin_word() {
+        // The span ends in the fragment "ال" attached to "loss". Reversing it
+        // would start with "لا", a common word, but that is not evidence the
+        // span is in visual order.
+        let input = "استخدم الدالة `softmax(x)` وبعدين احسب الloss.";
+        assert_eq!(run(input), input);
+    }
+
+    #[test]
+    fn still_repairs_visual_order_phrases() {
+        assert_eq!(run("ملاعلاب ابحرم"), "مرحبا بالعالم");
+        assert_eq!(run("العالم مرحبا"), "مرحبا العالم");
+    }
 }

@@ -218,6 +218,11 @@
       "name": "reversed word order after layout repair",
       "input": "hguhgl lvpfh",
       "expected": "مرحبا العالم"
+    },
+    {
+      "name": "correct arabic before latin fragment is not reversed",
+      "input": "استخدم الدالة `softmax(x)` وبعدين احسب الloss.",
+      "expected": "استخدم الدالة `softmax(x)` وبعدين احسب الloss."
     }
   ]
 }

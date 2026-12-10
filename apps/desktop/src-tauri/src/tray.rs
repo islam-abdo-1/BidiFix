@@ -158,12 +158,15 @@ fn menu_for(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
     let settings = crate::read_settings(app);
 
     let mut builder = MenuBuilder::new(app);
-    builder = builder.item(&menu_item("fix", text.fix, accelerator_for(&settings.shortcut))?);
-    builder = builder.item(&menu_item(
+    let fix_item = menu_item(app, "fix", text.fix, accelerator_for(&settings.shortcut))?;
+    builder = builder.item(&fix_item);
+    let fallback_item = menu_item(
+        app,
         "fallback",
         text.fix_text,
         accelerator_for(&settings.fallback_shortcut),
-    )?);
+    )?;
+    builder = builder.item(&fallback_item);
 
     builder
         .separator()
@@ -173,16 +176,17 @@ fn menu_for(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
 }
 
 fn menu_item(
+    app: &AppHandle,
     id: &str,
     label: &str,
     accelerator: Option<String>,
 ) -> tauri::Result<tauri::menu::MenuItem<Wry>> {
-    let item = MenuItemBuilder::new(id).text(label);
+    let item = MenuItemBuilder::with_id(id, label);
     let item = match accelerator {
         Some(accelerator) => item.accelerator(accelerator.as_str()),
         None => item,
     };
-    item.build()
+    item.build(app)
 }
 
 /// Only advertise accelerators Tauri can certainly parse (letters, digits and
