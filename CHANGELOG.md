@@ -13,10 +13,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Unicode normalization, stray bidi-control removal and spacing rules.
 - Conservative visual-order repair for PDF-style Arabic, including Lam-Alef ligatures.
 - Per-paragraph direction stabilization with protected URLs, emails and code spans.
-- Wrong-keyboard repair for Arabic typed on an English layout and English typed on an Arabic layout, using the Windows Arabic 101 mapping.
+- Wrong-keyboard repair for Arabic typed on an English layout and English typed on an Arabic layout, using the Windows Arabic 101 mapping — including both directions in the same line and words that are also reversed.
 - Offline WASM playground with English/Arabic UI and shared design tokens.
 - Shared JSON test corpus with idempotence checks.
-- GitHub Actions CI for the engine and the WASM package.
+- GitHub Actions CI for the engine, the WASM package and the Windows desktop build.
+- Tauri 2 tray app: global fix shortcut with clipboard save/restore, fallback fixer window, settings (shortcuts, autostart, notifications, language), NSIS installer and portable build.
+- Download-first website with a one-line PowerShell installer.
 
 ## [0.1.0] - TBD
 

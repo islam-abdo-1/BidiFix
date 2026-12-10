@@ -1,52 +1,83 @@
-# BidiFix
+<p align="center">
+  <img src="assets/branding/renders/logo-128.png" width="96" height="96" alt="BidiFix logo">
+</p>
 
-**Fix messy Arabic + English text with one shortcut.**
+<h1 align="center">BidiFix</h1>
 
-BidiFix is a free, open-source Windows utility for mixed Arabic/English text. Select text in any app, press a global shortcut, and BidiFix repairs the direction, order, spacing and stray Unicode marks in place. Everything runs locally. No AI, no API keys, no telemetry, no internet.
+<p align="center"><strong>Fix broken Arabic + English text with one shortcut.</strong></p>
 
-> **Status: v0.1.0 in development.** The fixing engine is being built first. Installers, the website and the npm package are not published yet.
+<p align="center">
+  <a href="https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-setup.exe"><strong>Download for Windows</strong></a>
+  · <a href="https://bidifix.pages.dev/#try">Try it in your browser</a>
+  · <a href="README.ar.md">العربية</a>
+</p>
 
-## The problem
+<p align="center">
+  <img src="assets/docs/how-it-works.svg" alt="Select broken text, press Ctrl+Alt+F, and it is fixed in place. Your clipboard is restored afterwards.">
+</p>
 
-Mixed Arabic/English text often breaks when it is copied from PDFs, old Word files, chat apps or AI tools:
+Select messy text in any Windows app, press `Ctrl+Alt+F`, and BidiFix repairs it **in place** — then restores your clipboard exactly as it was, images and files included.
 
-- Arabic and English runs appear in the wrong order.
-- Numbers and punctuation jump to the wrong side.
-- Arabic letters arrive disconnected or reversed.
-- Invisible direction marks and broken spacing pile up.
+Everything runs locally. No AI, no API keys, no account, no telemetry, no internet.
 
-BidiFix fixes the text itself, so it stays correct when pasted anywhere.
+## Download
 
-### Before / after
+- **Installer (recommended):** [BidiFix-setup.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-setup.exe)
+- **Portable (no install):** [BidiFix-portable.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-portable.exe)
+- **Terminal (PowerShell):**
 
-```text
-Before:  مرحبا  بالعالم ,أنا  أستخدم VS Code
-After:   مرحبا بالعالم, أنا أستخدم VS Code
+```powershell
+irm https://bidifix.pages.dev/install.ps1 | iex
 ```
 
-## What it will do
+Windows 10/11. Free and open source (MIT).
 
-- Global shortcut (default `Ctrl+Alt+F`) fixes the current selection in any Windows app.
-- Tray window for pasting text, previewing the fix and copying the result.
-- Clipboard is saved and restored, including images and files.
-- Wrong-keyboard repair: if Arabic was typed while the English layout was active (or the reverse), BidiFix transliterates the text back using the Windows Arabic 101 mapping.
-- Mixed AI answers: inline English terms, code and formulas keep their order while each line gets the correct Arabic/English base direction.
-- Settings: shortcut, start with Windows, strictness (light / normal / aggressive), English/Arabic UI with full RTL.
-- Graceful fallback when an app blocks simulated input or runs elevated.
+## What it fixes
+
+| Problem | Before | After |
+|---|---|---|
+| Arabic typed on an English keyboard | `hguhgl lvpfh` | `مرحبا العالم` |
+| English typed on an Arabic keyboard | `اثممخ صخقمي` | `hello world` |
+| Both mistakes in the same sentence | `lvpfh اثممخ` | `مرحبا hello` |
+| Words also copied backwards | `hfpvl خممثا` | `مرحبا hello` |
+| Arabic copied from a PDF (visual order) | `ملاعلاب ابحرم` | `مرحبا بالعالم` |
+| Broken spacing and punctuation | `مرحبا  ,العالم!كيف حالك؟` | `مرحبا, العالم! كيف حالك؟` |
+
+Correct English and Arabic text is left alone. URLs, emails, file paths, code and formulas are never rewritten — spacing and direction are fixed *around* them.
+
+Mixed AI answers also work: inline English terms and formulas keep their order while each line gets the right base direction.
+
+## How to use
+
+1. Select the broken text (any app).
+2. Press `Ctrl+Alt+F` (changeable in Settings).
+3. Done — the fix is pasted back where the selection was, and your original clipboard is restored.
+
+If an app blocks pasting (for example an elevated window), a second shortcut (`Ctrl+Alt+Shift+F`) opens a small fallback window: paste, fix, copy — no upload, ever.
+
+## Features
+
+- Global shortcut fixes the selection in any Windows app.
+- Tray app with a settings window and a manual text-fixer window.
+- Clipboard save/restore covers text, images, files and rich formats.
+- Wrong-keyboard repair in both directions at once, including reversed words.
+- Visual-order (backwards PDF) Arabic repair, punctuation spacing and paragraph direction.
+- Optional start-with-Windows and a short summary notification after each fix.
+- English/Arabic UI with full RTL. There is nothing to configure to get started: the full fix is the default.
 
 ## Privacy
 
-BidiFix works fully offline. It collects nothing and sends nothing. There is no account, no analytics and no network code in the fixing engine.
+BidiFix works fully offline. It collects nothing, sends nothing and contains no network code in the fixing engine.
 
 ## Build from source
 
-The engine is a pure Rust crate with no OS dependencies:
+The engine is a pure Rust crate with no OS dependencies, shared by the desktop app and the website demo:
 
 ```bash
 cargo test -p bidifix-core
 ```
 
-The desktop app and website are added in later milestones. Until then, the repository contains the engine, its test corpus and CI.
+The desktop app is a Tauri 2 shell in `apps/desktop`. The website demo in `apps/playground` runs the same engine compiled to WebAssembly.
 
 ## License
 

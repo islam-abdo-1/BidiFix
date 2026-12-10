@@ -1,50 +1,65 @@
+const INSTALL_COMMAND = "irm https://bidifix.pages.dev/install.ps1 | iex";
+
 const I18N = {
   en: {
-    navDemo: "Live demo",
+    navTry: "Try it",
     navHow: "How it works",
-    eyebrow: "Windows tray app · offline · free",
-    titleA: "Fix mixed Arabic and English",
+    navDownload: "Download",
+    eyebrow: "Windows app · offline · free",
+    titleA: "Fix broken Arabic and English text",
     titleB: "with one shortcut.",
-    lede: "Paste messy text below. The same rule-based Rust engine that powers the Windows app runs here, in your browser. No AI, no account, no upload.",
+    lede: "Typed Arabic on an English keyboard (or the reverse)? Words copied backwards? Select the text anywhere, press Ctrl+Alt+F, and BidiFix fixes it in place — then puts your clipboard back exactly as it was.",
+    downloadWindows: "Download for Windows",
+    tryInBrowser: "Try it in your browser",
+    copyCommand: "Copy command",
+    commandCopied: "Command copied. Paste it in PowerShell.",
+    installNote: "Paste that in PowerShell to install — or download the installer above. Windows 10/11 · no account · MIT licensed.",
+    allReleases: "All releases",
     metaOffline: "Works offline",
-    metaLocal: "Runs locally",
+    metaLocal: "Nothing is uploaded",
     metaFree: "Free and open source",
-    demoKicker: "Live demo",
+    stepsTitle: "How you use it",
+    step1Title: "Select the broken text",
+    step1Body: "Anywhere: Word, Chrome, VS Code, WhatsApp Web, a PDF, an AI chat.",
+    step2Title: "Press Ctrl+Alt+F",
+    step2Body: "One shortcut. Change the key in Settings if you like.",
+    step3Title: "Fixed, in place",
+    step3Body: "No copy-paste dance. Your clipboard goes back to what it was.",
+    clipboardRestored: "Clipboard restored — images and files included",
+    demoKicker: "Try it now",
     demoTitle: "Paste it. Fix it. Copy it.",
-    demoNote: "Nothing leaves this page. The engine is compiled to WebAssembly.",
-    strictness: "Strictness",
-    strictLight: "Light",
-    strictNormal: "Normal",
-    strictAggressive: "Aggressive",
+    demoNote: "The same engine as the app, running in this tab. Nothing leaves your browser.",
     engineMissing: "The WASM engine is not built yet. Run the demo build step first.",
     engineReady: "Engine ready",
     before: "Before",
     after: "After",
     fix: "Fix text",
     copy: "Copy result",
+    paste: "Paste",
     clear: "Clear",
     try: "Try an example:",
-    examplePdf: "PDF",
-    exampleChat: "Chat",
-    exampleCode: "Code",
-    exampleMixed: "Mixed",
-    exampleVisual: "Visual order",
-    exampleLayoutAr: "AR on EN",
-    exampleLayoutEn: "EN on AR",
+    exampleBoth: "Wrong keyboard, both ways",
+    exampleReversed: "Reversed words",
+    exampleVisual: "From a PDF",
     exampleAi: "AI answer",
-    inputPlaceholder: "مرحبا  ,العالم",
+    exampleChat: "Chat",
+    exampleCode: "Code stays safe",
+    inputPlaceholder: "lvpfh اثممخ",
     outputPlaceholder: "The fixed text appears here",
     inputAria: "Text to fix",
     outputAria: "Fixed text",
-    howKicker: "Under the hood",
-    howTitle: "Rules, not models.",
-    howLede: "Every change is deterministic. The engine explains which stage touched the text, so you can trust the result or undo it.",
-    card1Title: "Repair",
-    card1Body: "Clean invisible bidi controls, unify Unicode forms, repair broken spacing and convert text typed with the wrong keyboard layout.",
-    card2Title: "Protect",
-    card2Body: "URLs, emails, file names, Windows paths and code spans are never rewritten by the spacing rules.",
-    card3Title: "Stabilize",
-    card3Body: "Give each mixed paragraph the right base direction. Aggressive mode can also repair visual-order Arabic from PDFs.",
+    howKicker: "What it fixes",
+    howTitle: "One fix handles the mess.",
+    howLede: "Rules, not AI. Every change is deterministic, and the fixer tells you exactly what it changed.",
+    card1Title: "Wrong keyboard — both ways at once",
+    card1Body: "becomes مرحبا hello. English words in an Arabic sentence and Arabic words typed on an English layout are repaired in the same pass, even when the words are also reversed.",
+    card2Title: "Reversed and visual-order text",
+    card2Body: "Text copied from PDFs or old apps often arrives backwards. BidiFix puts the words and letters back in logical order — only when the result is clearly real text.",
+    card3Title: "Safe around code and links",
+    card3Body: "URLs, emails, file paths, code and formulas are never rewritten. Spacing and direction are fixed around them, not inside them.",
+    downloadTitle: "Get the Windows app",
+    downloadBody: "Free, offline, no account. The installer is about the size of a photo.",
+    portable: "Portable version",
     footerBuilt: "Built in the open. MIT licensed.",
     footerRepo: "View the source",
     switchToArabic: "Switch to Arabic",
@@ -54,61 +69,76 @@ const I18N = {
     alreadyClean: "This text is already clean.",
     copied: "Copied to the clipboard.",
     copyFailed: "The browser blocked clipboard access. Select the result and press Ctrl+C.",
+    pasted: "Pasted from your clipboard.",
+    pasteFailed: "Couldn't read the clipboard. Press Ctrl+V in the box.",
     changeUnicode: "Unicode normalized",
     changeControls: "Invisible controls removed",
     changeWhitespace: "Spacing cleaned",
     changePunctuation: "Punctuation fixed",
     changeLayout: "Keyboard layout fixed",
     changeDirection: "Direction mark added",
-    changeVisual: "Visual order repaired",
+    changeVisual: "Word order repaired",
     changeUnknown: "Text changed",
   },
   ar: {
-    navDemo: "جرّب الآن",
+    navTry: "جرّب بنفسك",
     navHow: "كيف يعمل",
+    navDownload: "حمّل التطبيق",
     eyebrow: "تطبيق Windows · أوفلاين · مجاني",
-    titleA: "صلّح النص العربي والإنجليزي المخلوط",
+    titleA: "صلّح النص العربي والإنجليزي المكسور",
     titleB: "باختصار واحد.",
-    lede: "الصق النص المخلوط تحت. نفس المحرك المكتوب بـ Rust والذي يشغّل تطبيق Windows يعمل هنا في متصفحك. بدون AI، بدون حساب، وبدون رفع النص.",
+    lede: "كتبت عربي بلوحة مفاتيح إنجليزية (أو العكس)؟ كلمات منسوخة بالعكس؟ حدّد النص في أي مكان، اضغط Ctrl+Alt+F، وBidiFix يصلّحه في مكانه — ثم يرجّع الحافظة زي ما كانت بالظبط.",
+    downloadWindows: "حمّل لـ Windows",
+    tryInBrowser: "جرّبه في المتصفح",
+    copyCommand: "انسخ الأمر",
+    commandCopied: "تم نسخ الأمر. الصقه في PowerShell.",
+    installNote: "الصق الأمر ده في PowerShell للتثبيت — أو حمّل الـ installer من فوق. Windows 10/11 · من غير حساب · رخصة MIT.",
+    allReleases: "كل الإصدارات",
     metaOffline: "يعمل أوفلاين",
-    metaLocal: "يعمل محليًا",
+    metaLocal: "مفيش حاجة بتترفع",
     metaFree: "مجاني ومفتوح المصدر",
-    demoKicker: "تجربة مباشرة",
+    stepsTitle: "إزاي تستخدمه",
+    step1Title: "حدّد النص المكسور",
+    step1Body: "في أي مكان: Word أو Chrome أو VS Code أو WhatsApp Web أو PDF أو شات AI.",
+    step2Title: "اضغط Ctrl+Alt+F",
+    step2Body: "اختصار واحد. وتقدر تغيّر المفاتيح من الإعدادات لو حابب.",
+    step3Title: "اتصلّح في مكانه",
+    step3Body: "من غير لف ودوران في النسخ واللصق. الحافظة بترجع زي ما كانت.",
+    clipboardRestored: "الحافظة رجعت زي ما كانت — بالصور والملفات",
+    demoKicker: "جرّب دلوقتي",
     demoTitle: "الصق. صلّح. انسخ.",
-    demoNote: "كل حاجة بتتم هنا. المحرك مترجّم إلى WebAssembly.",
-    strictness: "درجة التصليح",
-    strictLight: "خفيف",
-    strictNormal: "عادي",
-    strictAggressive: "قوي",
+    demoNote: "نفس محرك التطبيق شغال هنا في التاب ده. مفيش حاجة بتغادر المتصفح.",
     engineMissing: "محرك WASM لسه مش متبني. شغّل خطوة بناء الديمو الأول.",
     engineReady: "المحرك جاهز",
     before: "قبل",
     after: "بعد",
     fix: "صلّح النص",
     copy: "انسخ النتيجة",
+    paste: "الصق",
     clear: "مسح",
     try: "جرّب مثالًا:",
-    examplePdf: "PDF",
-    exampleChat: "شات",
-    exampleCode: "كود",
-    exampleMixed: "مختلط",
-    exampleVisual: "ترتيب بصري",
-    exampleLayoutAr: "عربي على إنجليزي",
-    exampleLayoutEn: "إنجليزي على عربي",
+    exampleBoth: "كيبورد غلط بالاتجاهين",
+    exampleReversed: "كلمات معكوسة",
+    exampleVisual: "من PDF",
     exampleAi: "إجابة AI",
-    inputPlaceholder: "مرحبا  ,العالم",
-    outputPlaceholder: "النتيجة تظهر هنا",
+    exampleChat: "شات",
+    exampleCode: "الكود سليم",
+    inputPlaceholder: "lvpfh اثممخ",
+    outputPlaceholder: "النص المُصلَح يظهر هنا",
     inputAria: "النص المطلوب تصليحه",
     outputAria: "النص بعد التصليح",
-    howKicker: "تحت الغطاء",
-    howTitle: "قواعد، مش نماذج.",
-    howLede: "كل تغيير محسوب ومتكرر بنفس النتيجة. المحرك يقولك أنهي مرحلة عدّلت النص، فتقدر تثق في النتيجة أو تتراجع.",
-    card1Title: "تصليح",
-    card1Body: "إزالة علامات الاتجاه الخفية، توحيد أشكال Unicode، إصلاح المسافات، وتحويل النص المكتوب بلغة كيبورد غلط.",
-    card2Title: "حماية",
-    card2Body: "الروابط والإيميلات وأسماء الملفات ومسارات Windows وأكواد البرمجة لا تلمسها قواعد المسافات.",
-    card3Title: "تثبيت الاتجاه",
-    card3Body: "إعطاء كل فقرة مختلطة اتجاهًا أساسيًا صحيحًا. الوضع القوي يصلّح كمان النص العربي المقلوب من PDF.",
+    howKicker: "بيصلّح إيه",
+    howTitle: "إصلاح واحد بيخلّص اللخبطة.",
+    howLede: "قواعد مش ذكاء اصطناعي. كل تغيير محسوب، والمُصلِح بيقولك بالظبط إيه اللي اتغيّر.",
+    card1Title: "كيبورد غلط — بالاتجاهين مع بعض",
+    card1Body: "يبقى مرحبا hello. الكلمات الإنجليزية في جملة عربية والعربي المكتوب بلوحة إنجليزية بيتصلّحوا في نفس المرور، حتى لو الكلمات معكوسة كمان.",
+    card2Title: "نص معكوس وترتيب بصري",
+    card2Body: "النص المنسوخ من PDF أو تطبيقات قديمة بيوصل بالعكس غالبًا. BidiFix بيرجّع الكلمات والحروف للترتيب المنطقي — بس لما النتيجة تبقى نص حقيقي واضح.",
+    card3Title: "آمن حوالين الكود والروابط",
+    card3Body: "الروابط والإيميلات ومسارات الملفات والكود والمعادلات عمرها ما بتتعدّل. المسافات والاتجاه بتتظبط حواليها، مش جواها.",
+    downloadTitle: "حمّل تطبيق Windows",
+    downloadBody: "مجاني، أوفلاين، من غير حساب. الـ installer حجمه قد صورة تقريبًا.",
+    portable: "النسخة المحمولة",
     footerBuilt: "مبني في العلن. رخصة MIT.",
     footerRepo: "شوف الكود",
     switchToArabic: "التبديل إلى العربية",
@@ -118,53 +148,29 @@ const I18N = {
     alreadyClean: "النص سليم بالفعل.",
     copied: "تم النسخ.",
     copyFailed: "المتصفح منع الوصول للـ clipboard. حدّد النتيجة واضغط Ctrl+C.",
+    pasted: "اتلصق من الحافظة.",
+    pasteFailed: "معرفتش أقرا الحافظة. اضغط Ctrl+V جوه الصندوق.",
     changeUnicode: "توحيد Unicode",
     changeControls: "إزالة علامات خفية",
     changeWhitespace: "تنظيف المسافات",
     changePunctuation: "تصليح علامات الترقيم",
     changeLayout: "تم تصليح لغة الكيبورد",
     changeDirection: "إضافة علامة اتجاه",
-    changeVisual: "تصليح الترتيب البصري",
+    changeVisual: "تصليح ترتيب الكلمات",
     changeUnknown: "تم تغيير النص",
   },
 };
 
 const EXAMPLES = {
-  pdf: {
-    text: "ﻣﺮﺣﺒﺎ  ,  ﺑﺎﻟﻌﺎﻟﻢ\nﻫﺬﺍ  ﻧﺺ  ﻣﻦ  PDF",
-    strictness: "normal",
-  },
-  chat: {
-    text: "مرحبا ,العالم!كيف حالك؟أنا بخير",
-    strictness: "normal",
-  },
-  code: {
-    text: "استخدم  `npm install`  ,ثم افتح  https://example.com/docs",
-    strictness: "normal",
-  },
-  mixed: {
-    text: "hello مرحبا بالعالم",
-    strictness: "normal",
-  },
-  visual: {
-    text: "ملاعلاب ابحرم",
-    strictness: "aggressive",
-  },
-  layoutAr: {
-    text: "lvpfh hguhgl",
-    strictness: "normal",
-  },
-  layoutEn: {
-    text: "اثممخ صخقمي",
-    strictness: "normal",
-  },
-  ai: {
-    text:
-      "هذا شرح مبسط لآلية الانتباه (attention) في نموذج Transformer.\n" +
-      "الفكرة أن كل كلمة تحصل على وزن importance مختلف حسب علاقتها بالكلمات الأخرى.\n" +
-      "المعادلة: Attention(Q, K, V) = softmax(QK^T / √d) V",
-    strictness: "normal",
-  },
+  both: "lvpfh اثممخ",
+  reversed: "hfpvl خممثا ملاعلاب ابحرم",
+  visual: "ملاعلاب ابحرم",
+  ai:
+    "هذا شرح مبسط لآلية الانتباه (attention) في نموذج Transformer.\n" +
+    "الفكرة أن كل كلمة تحصل على وزن importance مختلف حسب علاقتها بالكلمات الأخرى.\n" +
+    "المعادلة: Attention(Q, K, V) = softmax(QK^T / √d) V",
+  chat: "مرحبا ,العالم!كيف حالك؟أنا بخير",
+  code: "استخدم  `npm install`  ,ثم افتح  https://example.com/docs",
 };
 
 const CHANGE_LABELS = {
@@ -188,11 +194,12 @@ const state = {
 
 const el = {
   lang: document.getElementById("lang"),
-  strictness: document.getElementById("strictness"),
+  copyInstall: document.getElementById("copyInstall"),
   input: document.getElementById("input"),
   output: document.getElementById("output"),
   fix: document.getElementById("fix"),
   copy: document.getElementById("copy"),
+  paste: document.getElementById("paste"),
   clear: document.getElementById("clear"),
   status: document.getElementById("status"),
   report: document.getElementById("report"),
@@ -209,7 +216,7 @@ function applyLanguage(lang) {
   state.lang = lang === "ar" ? "ar" : "en";
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
-  document.title = state.lang === "ar" ? "BidiFix — تجربة مباشرة" : "BidiFix — live demo";
+  document.title = state.lang === "ar" ? "BidiFix — صلّح النص العربي والإنجليزي" : "BidiFix — fix mixed Arabic and English text";
 
   for (const node of document.querySelectorAll("[data-i18n]")) {
     const key = node.dataset.i18n;
@@ -217,6 +224,13 @@ function applyLanguage(lang) {
     if (value) {
       node.textContent = value;
     }
+  }
+
+  // The first card body starts with the wrong-keyboard example in code tags.
+  const card1 = document.querySelector('[data-i18n="card1Body"]');
+  if (card1) {
+    card1.innerHTML =
+      '<code dir="ltr">lvpfh اثممخ</code> ' + escapeHtml(t("card1Body"));
   }
 
   el.lang.textContent = state.lang === "ar" ? "English" : "العربية";
@@ -239,6 +253,13 @@ function applyLanguage(lang) {
   } catch {
     // Storage can be disabled; the language still works for this page load.
   }
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 function showStatus(key, kind = "") {
@@ -303,7 +324,7 @@ function runFix() {
   }
 
   try {
-    const raw = state.wasm.fix_text(input, el.strictness.value);
+    const raw = state.wasm.fix_text(input, "normal");
     const result = JSON.parse(raw);
     el.output.value = result.text;
     state.lastChanges = result.report?.changes || [];
@@ -332,28 +353,62 @@ function scheduleFix() {
   state.timer = setTimeout(runFix, 160);
 }
 
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Fall through to the selection-based methods below.
+  }
+
+  const scratch = document.createElement("textarea");
+  scratch.value = text;
+  scratch.setAttribute("readonly", "");
+  scratch.style.position = "fixed";
+  scratch.style.opacity = "0";
+  document.body.append(scratch);
+  scratch.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  scratch.remove();
+  return ok;
+}
+
 async function copyResult() {
   const text = el.output.value;
   if (!text) {
     return;
   }
+  const ok = await writeClipboard(text);
+  showStatus(ok ? "copied" : "copyFailed", ok ? "ok" : "error");
+}
 
+async function pasteFromClipboard() {
   try {
-    await navigator.clipboard.writeText(text);
-    showStatus("copied", "ok");
-    return;
+    const text = await navigator.clipboard.readText();
+    if (text) {
+      el.input.value = text;
+      resetOutput();
+      updateCounts();
+      scheduleFix();
+      showStatus("pasted", "ok");
+    } else {
+      showStatus("pasteFailed", "error");
+      el.input.focus();
+    }
   } catch {
-    // Fall through to the selection-based fallback.
+    showStatus("pasteFailed", "error");
+    el.input.focus();
   }
+}
 
-  try {
-    el.output.focus();
-    el.output.select();
-    const ok = document.execCommand("copy");
-    showStatus(ok ? "copied" : "copyFailed", ok ? "ok" : "error");
-  } catch {
-    showStatus("copyFailed");
-  }
+async function copyInstallCommand() {
+  const ok = await writeClipboard(INSTALL_COMMAND);
+  showRawStatus(ok ? t("commandCopied") : INSTALL_COMMAND, ok ? "ok" : "");
 }
 
 function clearAll() {
@@ -367,14 +422,11 @@ function clearAll() {
 }
 
 function applyExample(name) {
-  const example = EXAMPLES[name];
-  if (!example) {
+  const text = EXAMPLES[name];
+  if (!text) {
     return;
   }
-  el.input.value = example.text;
-  if (example.strictness) {
-    el.strictness.value = example.strictness;
-  }
+  el.input.value = text;
   updateCounts();
   runFix();
   el.input.focus();
@@ -383,14 +435,11 @@ function applyExample(name) {
 function bind() {
   el.fix.addEventListener("click", runFix);
   el.copy.addEventListener("click", copyResult);
+  el.paste.addEventListener("click", pasteFromClipboard);
   el.clear.addEventListener("click", clearAll);
+  el.copyInstall.addEventListener("click", copyInstallCommand);
   el.lang.addEventListener("click", () => {
     applyLanguage(state.lang === "ar" ? "en" : "ar");
-  });
-  el.strictness.addEventListener("change", () => {
-    if (el.input.value) {
-      runFix();
-    }
   });
   el.input.addEventListener("input", () => {
     updateCounts();

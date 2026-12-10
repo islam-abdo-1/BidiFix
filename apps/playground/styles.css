@@ -725,6 +725,245 @@ html[dir="rtl"] .cards {
   }
 }
 
+/* ------------------------------------------------------------ hero actions */
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 34px;
+}
+
+.pill-big {
+  padding: 16px 26px;
+  font-size: 15px;
+}
+
+.pill-small {
+  padding: 8px 14px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.dl-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.install-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  margin: 22px auto 0;
+  padding: 8px 8px 8px 20px;
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-radius-pill);
+  background: rgba(0, 0, 0, 0.42);
+  text-align: left;
+}
+
+html[dir="rtl"] .install-box {
+  padding: 8px 20px 8px 8px;
+  text-align: right;
+}
+
+.install-box code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  color: #a8e9ff;
+  font-family: var(--bf-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.install-note {
+  margin: 12px auto 0;
+  color: var(--bf-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.text-link {
+  color: var(--bf-muted-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.text-link:hover {
+  color: var(--bf-white);
+}
+
+/* -------------------------------------------------------------------- steps */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.step {
+  padding: 22px;
+  border-radius: var(--bf-radius-xl);
+}
+
+.step h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.step > p {
+  margin: 14px 0 0;
+  color: var(--bf-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mock {
+  padding: 14px;
+  border: 1px solid var(--bf-line-soft);
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.mock-bar {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.mock-bar span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.mock-line {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.mock-line + .mock-line {
+  margin-top: 4px;
+}
+
+.highlight {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(56, 214, 255, 0.18);
+  color: #c9f1ff;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.fixed {
+  color: #7dffc4;
+}
+
+.dim {
+  color: var(--bf-muted);
+}
+
+.mock-ok {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--bf-line-soft);
+  color: var(--bf-cyan);
+  font-size: 11.5px;
+}
+
+.keys-mock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 92px;
+}
+
+.key {
+  padding: 14px 18px;
+  border: 1px solid var(--bf-line);
+  border-bottom-width: 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--bf-white);
+  font-family: var(--bf-mono);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.key-accent {
+  border-color: rgba(56, 214, 255, 0.5);
+  background: rgba(47, 123, 255, 0.22);
+}
+
+/* ------------------------------------------------------------------ download */
+
+.download-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 90px;
+  padding: 30px;
+  border-radius: var(--bf-radius-xl);
+}
+
+.download-band h2 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+
+.download-band .muted {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.band-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.card code {
+  padding: 1px 6px;
+  border: 1px solid var(--bf-line-soft);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #a8e9ff;
+  font-family: var(--bf-mono);
+  font-size: 12px;
+  direction: ltr;
+  unicode-bidi: embed;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 880px) {
+  .steps {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

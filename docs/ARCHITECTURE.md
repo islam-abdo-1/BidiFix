@@ -16,8 +16,8 @@ BidiFix/
     bidifix-core/       pure Rust engine + tests
     bidifix-wasm/       wasm-bindgen wrapper
   apps/
-    desktop/            Tauri 2 shell + small TypeScript UI
-    website/            static landing page + live WASM demo
+    desktop/            Tauri 2 shell + static HTML/CSS/JS UI (no bundler)
+    playground/         static landing page + live WASM demo (the website)
   packages/
     cli/                npm package `bidifix` (installer)
     core/               npm package `bidifix-core` (WASM wrapper)
@@ -29,13 +29,13 @@ BidiFix/
   .github/workflows/
 ```
 
-Only the core and WASM crates exist at the first milestone. The desktop and website are added after the engine is stable.
+The core, WASM wrapper, desktop shell and website demo all exist. The desktop app is its own Cargo workspace so the root workspace stays OS-free.
 
 ## Core pipeline
 
-1. **Visual order** (aggressive only). Detect high-confidence visual-order Arabic runs, such as text extracted from a PDF or a legacy Windows control, and reverse only the runs whose reversed form matches known words.
-2. **Normalize.** Normalize line endings, remove BOM, zero-width spaces and stray bidi controls, apply NFKC (which maps Arabic presentation forms from PDFs to base letters), and optionally remove tatweel in aggressive mode.
-3. **Keyboard layout.** Detect text typed with the wrong layout. It maps candidate words through the Windows Arabic 101 layout in both directions, scores the source and target with a small language model (common words, vowels, common letter pairs), and rewrites only when the evidence is one-sided. Correct English or Arabic words, URLs, emails, paths and code are left alone. Light mode skips this.
+1. **Normalize.** Normalize line endings, remove BOM, zero-width spaces and stray bidi controls, apply NFKC (which maps Arabic presentation forms from PDFs to base letters), and remove tatweel in aggressive mode.
+2. **Keyboard layout.** Repair text typed with the wrong layout. Each token is scored on its own (common words, vowels, common letter pairs), so a single line can contain Arabic typed on an English layout *and* English typed on an Arabic layout and both are fixed in the same pass. Reversed variants of each token are also tried, which covers words that are both backwards and on the wrong layout. Words that already look correct in their own script, URLs, emails, paths and code are left alone. Light mode skips this.
+3. **Visual order.** Detect high-confidence visual-order Arabic runs, such as text extracted from a PDF or a legacy Windows control. A run is reversed only when the reversed form scores clearly higher against the common-word and common-phrase lists than the original. Light mode skips this.
 4. **Protect + spacing.** Build a byte mask for URLs, emails, inline code and fenced code, then collapse whitespace, remove spaces before punctuation, add a space after sentence punctuation, and respect decimals, times, URLs and code.
 5. **Direction.** Count strong RTL/LTR characters while ignoring protected ranges, so a long URL or code span cannot flip an Arabic paragraph. If the first strong character disagrees with the dominant direction, prepend one invisible LRM/RLM so the pasted text keeps its base direction in any app. Light mode skips this.
 
@@ -43,13 +43,15 @@ Every stage is deterministic. The public `fix` function is idempotent: fixing al
 
 ## Strictness
 
+The enum exists for library callers. The apps do not expose it: they always run the full default fix, so there is nothing to configure before the first use.
+
 - **Light**: safe cleanups only; no invisible marks, no reordering, no keyboard-layout transliteration.
-- **Normal** (default): light plus keyboard-layout repair and direction stabilization.
-- **Aggressive**: normal plus high-confidence visual-order repair and tatweel removal. Can change correct text; the UI must warn and the user can undo.
+- **Normal** (default, used by the apps): the full fix — cleanups, keyboard-layout repair, visual-order repair and direction stabilization.
+- **Aggressive**: normal plus tatweel removal. Can change intentional text.
 
-## Desktop shell (planned)
+## Desktop shell
 
-Tauri 2 handles the tray, global shortcut, autostart and window. The clipboard flow uses Win32 APIs rather than a text-only clipboard library:
+Tauri 2 handles the tray, global shortcuts, autostart and notifications. The windows are plain static HTML/CSS/JS (`withGlobalTauri`, no bundler) with English/Arabic strings. The clipboard flow uses Win32 APIs rather than a text-only clipboard library:
 
 - snapshot every clipboard format before the operation;
 - send `Ctrl+C`, wait for the selection text;
@@ -61,8 +63,8 @@ The flow detects elevated target windows (UIPI) and apps that block simulated in
 
 ## Distribution
 
-- GitHub Releases: NSIS installer, optional MSI, portable zip, SHA-256 checksums.
-- Cloudflare Pages: static English/Arabic site with a WASM demo.
+- GitHub Releases: `BidiFix-setup.exe` (NSIS installer), `BidiFix-portable.exe` and SHA-256 checksums. The stable `/releases/latest/download/…` URLs are what the website and README link to.
+- Cloudflare Pages: static English/Arabic site (`apps/playground`) with a WASM demo and `install.ps1`.
 - npm: `npx bidifix` downloads the latest Windows installer, verifies its checksum, and launches it. `bidifix-core` exposes the engine.
 
 ## Privacy
