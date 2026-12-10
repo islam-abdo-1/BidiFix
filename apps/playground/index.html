@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BidiFix — live demo</title>
+  <meta name="description" content="Fix messy mixed Arabic and English text locally in your browser. The same offline Rust engine that powers the BidiFix Windows app.">
+  <link rel="icon" href="../../assets/branding/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/branding/tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+  <div class="bg-word" aria-hidden="true">BIDIFIX</div>
+
+  <header class="site-nav glass">
+    <a class="brand" href="#top" aria-label="BidiFix home">
+      <img src="../../assets/branding/logo.svg" width="30" height="30" alt="">
+      <span>BidiFix</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#demo" data-i18n="navDemo">Live demo</a>
+      <a href="#how" data-i18n="navHow">How it works</a>
+      <a class="pill pill-light" href="https://github.com/islam-abdo-1/BidiFix" target="_blank" rel="noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <p class="eyebrow" data-i18n="eyebrow">Windows tray app · offline · free</p>
+      <h1>
+        <span data-i18n="titleA">Fix mixed Arabic and English</span><br>
+        <span class="grad" data-i18n="titleB">with one shortcut.</span>
+      </h1>
+      <p class="lede" data-i18n="lede">
+        Paste messy text below. The same rule-based Rust engine that powers the Windows app runs here,
+        in your browser. No AI, no account, no upload.
+      </p>
+      <ul class="hero-meta" aria-label="Properties">
+        <li><span class="check" aria-hidden="true">✓</span><span data-i18n="metaOffline">Works offline</span></li>
+        <li><span class="check" aria-hidden="true">✓</span><span data-i18n="metaLocal">Runs locally</span></li>
+        <li><span class="check" aria-hidden="true">✓</span><span data-i18n="metaFree">Free and open source</span></li>
+      </ul>
+    </section>
+
+    <section id="demo" class="demo glass featured" aria-labelledby="demoTitle">
+      <div class="demo-head">
+        <div>
+          <p class="kicker" data-i18n="demoKicker">Live demo</p>
+          <h2 id="demoTitle" data-i18n="demoTitle">Paste it. Fix it. Copy it.</h2>
+          <p class="muted" data-i18n="demoNote">Nothing leaves this page. The engine is compiled to WebAssembly.</p>
+        </div>
+        <div class="demo-controls">
+          <label class="field">
+            <span data-i18n="strictness">Strictness</span>
+            <select id="strictness">
+              <option value="light" data-i18n="strictLight">Light</option>
+              <option value="normal" selected data-i18n="strictNormal">Normal</option>
+              <option value="aggressive" data-i18n="strictAggressive">Aggressive</option>
+            </select>
+          </label>
+          <button id="lang" class="pill pill-ghost" type="button" aria-label="Switch to Arabic">العربية</button>
+        </div>
+      </div>
+
+      <div id="engineNotice" class="notice" hidden>
+        <span data-i18n="engineMissing">The WASM engine is not built yet. Run the demo build step first.</span>
+      </div>
+
+      <div class="panes">
+        <label class="pane">
+          <span class="pane-label">
+            <span data-i18n="before">Before</span>
+            <span id="beforeCount" class="count">0</span>
+          </span>
+          <textarea id="input" dir="auto" spellcheck="false" placeholder="مرحبا  ,العالم" aria-label="Text to fix"></textarea>
+        </label>
+        <div class="swap" aria-hidden="true">→</div>
+        <label class="pane">
+          <span class="pane-label">
+            <span data-i18n="after">After</span>
+            <span id="afterCount" class="count">0</span>
+          </span>
+          <textarea id="output" dir="auto" readonly spellcheck="false" placeholder="النتيجة تظهر هنا" aria-label="Fixed text"></textarea>
+        </label>
+      </div>
+
+      <div class="demo-actions">
+        <button id="fix" class="pill pill-light" type="button">
+          <span data-i18n="fix">Fix text</span>
+          <kbd>Ctrl Alt F</kbd>
+        </button>
+        <button id="copy" class="pill pill-ghost" type="button" disabled data-i18n="copy">Copy result</button>
+        <button id="clear" class="link-button" type="button" data-i18n="clear">Clear</button>
+        <span id="status" class="status" role="status" aria-live="polite"></span>
+      </div>
+
+      <div id="report" class="report" aria-live="polite"></div>
+
+      <div class="examples">
+        <span class="muted" data-i18n="try">Try an example:</span>
+        <button class="chip" type="button" data-example="pdf" data-i18n="examplePdf">PDF</button>
+        <button class="chip" type="button" data-example="chat" data-i18n="exampleChat">Chat</button>
+        <button class="chip" type="button" data-example="code" data-i18n="exampleCode">Code</button>
+        <button class="chip" type="button" data-example="mixed" data-i18n="exampleMixed">Mixed</button>
+        <button class="chip" type="button" data-example="visual" data-i18n="exampleVisual">Visual order</button>
+      </div>
+    </section>
+
+    <section id="how" class="section" aria-labelledby="howTitle">
+      <p class="eyebrow" data-i18n="howKicker">Under the hood</p>
+      <h2 id="howTitle" data-i18n="howTitle">Rules, not models.</h2>
+      <p class="lede narrow" data-i18n="howLede">
+        Every change is deterministic. The engine explains which stage touched the text, so you can
+        trust the result or undo it.
+      </p>
+      <div class="cards">
+        <article class="glass card">
+          <div class="card-icon">01</div>
+          <h3 data-i18n="card1Title">Normalize</h3>
+          <p data-i18n="card1Body">Clean invisible bidi controls, unify Unicode forms and repair broken spacing around punctuation.</p>
+        </article>
+        <article class="glass card">
+          <div class="card-icon">02</div>
+          <h3 data-i18n="card2Title">Protect</h3>
+          <p data-i18n="card2Body">URLs, emails, file names, Windows paths and code spans are never rewritten by the spacing rules.</p>
+        </article>
+        <article class="glass card">
+          <div class="card-icon">03</div>
+          <h3 data-i18n="card3Title">Stabilize</h3>
+          <p data-i18n="card3Body">Give each mixed paragraph the right base direction. Aggressive mode can also repair visual-order Arabic from PDFs.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span data-i18n="footerBuilt">Built in the open. MIT licensed.</span>
+    <a href="https://github.com/islam-abdo-1/BidiFix" target="_blank" rel="noreferrer" data-i18n="footerRepo">View the source</a>
+  </footer>
+
+  <noscript>
+    <p class="notice">This demo needs JavaScript and WebAssembly.</p>
+  </noscript>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
