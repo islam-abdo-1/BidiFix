@@ -41,6 +41,16 @@
       "expected": "استخدم `npm install` بعدين"
     },
     {
+      "name": "fenced code untouched",
+      "input": "```\nمرحبا   بالعالم\n```",
+      "expected": "```\nمرحبا   بالعالم\n```"
+    },
+    {
+      "name": "indented code untouched",
+      "input": "    const x = 1;",
+      "expected": "    const x = 1;"
+    },
+    {
       "name": "decimal untouched",
       "input": "الإصدار 3.14 متاح",
       "expected": "الإصدار 3.14 متاح"
@@ -64,6 +74,105 @@
       "name": "mixed direction mark",
       "input": "hello مرحبا بالعالم",
       "expected": "\u200Fhello مرحبا بالعالم"
+    },
+    {
+      "name": "file name untouched",
+      "input": "file.txt",
+      "expected": "file.txt"
+    },
+    {
+      "name": "windows path untouched",
+      "input": "C:\\Users\\islam\\file.txt",
+      "expected": "C:\\Users\\islam\\file.txt"
+    },
+    {
+      "name": "sentence period arabic",
+      "input": "مرحبا.العالم",
+      "expected": "مرحبا. العالم"
+    },
+    {
+      "name": "key value untouched",
+      "input": "key:value",
+      "expected": "key:value"
+    },
+    {
+      "name": "arabic colon spacing",
+      "input": "ملاحظة:هذا",
+      "expected": "ملاحظة: هذا"
+    },
+    {
+      "name": "number comma untouched",
+      "input": "1,000",
+      "expected": "1,000"
+    },
+    {
+      "name": "arabic indic decimal untouched",
+      "input": "٣.١٤",
+      "expected": "٣.١٤"
+    },
+    {
+      "name": "multiple paragraphs",
+      "input": "hello مرحبا بالعالم\nworld of text",
+      "expected": "\u200Fhello مرحبا بالعالم\nworld of text"
+    },
+    {
+      "name": "parentheses spacing",
+      "input": "( مرحبا )",
+      "expected": "(مرحبا)"
+    },
+    {
+      "name": "ellipsis spacing",
+      "input": "انتظر...بعدين",
+      "expected": "انتظر... بعدين"
+    },
+    {
+      "name": "visual order aggressive",
+      "input": "ملاعلاب ابحرم",
+      "expected": "مرحبا بالعالم",
+      "options": { "strictness": "aggressive" }
+    },
+    {
+      "name": "visual order normal untouched",
+      "input": "ملاعلاب ابحرم",
+      "expected": "ملاعلاب ابحرم"
+    },
+    {
+      "name": "aggressive keeps fenced code",
+      "input": "```\nملاعلاب ابحرم\n```",
+      "expected": "```\nملاعلاب ابحرم\n```",
+      "options": { "strictness": "aggressive" }
+    },
+    {
+      "name": "aggressive keeps indented code",
+      "input": "    ملاعلاب ابحرم",
+      "expected": "    ملاعلاب ابحرم",
+      "options": { "strictness": "aggressive" }
+    },
+    {
+      "name": "aggressive removes tatweel",
+      "input": "مـــرحبا",
+      "expected": "مرحبا",
+      "options": { "strictness": "aggressive" }
+    },
+    {
+      "name": "stray bidi controls",
+      "input": "\uFEFFمرحبا\u200F بالعالم",
+      "expected": "مرحبا بالعالم"
+    },
+    {
+      "name": "crlf normalized",
+      "input": "مرحبا\r\nبالعالم",
+      "expected": "مرحبا\nبالعالم"
+    },
+    {
+      "name": "only english",
+      "input": "hello world",
+      "expected": "hello world"
+    },
+    {
+      "name": "only arabic",
+      "input": "مرحبا بالعالم",
+      "expected": "مرحبا بالعالم"
     }
   ]
 }

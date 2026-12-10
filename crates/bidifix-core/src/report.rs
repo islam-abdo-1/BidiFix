@@ -14,7 +14,7 @@ pub enum ChangeKind {
     Punctuation,
     /// A leading LRM/RLM was inserted to stabilize a mixed paragraph.
     DirectionMark,
-    /// High-confidence visual-order text was reversed. Reserved for the next milestone.
+    /// A high-confidence visual-order Arabic run was reversed.
     VisualOrder,
 }
 

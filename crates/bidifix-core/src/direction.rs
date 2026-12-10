@@ -2,21 +2,58 @@ use crate::options::{BaseDirection, FixOptions, Strictness};
 use crate::report::{ChangeKind, FixReport};
 use unicode_bidi::{bidi_class, BidiClass};
 
-/// Stage 3: give a mixed paragraph a stable base direction.
+const LRM: char = '\u{200E}';
+const RLM: char = '\u{200F}';
+
+/// Stage 4: give each mixed paragraph a stable base direction.
 ///
 /// A pasted paragraph can land in an app with the wrong base direction. When the
-/// first strong character and the dominant direction disagree, a single invisible
-/// LRM/RLM at the start tells the renderer what to do. Pure text is left alone.
+/// first strong character and the dominant direction of a line disagree, a single
+/// invisible LRM/RLM at the start tells the renderer what to do. Pure lines and
+/// code blocks are left alone. Light mode skips this stage entirely.
 pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixReport) -> String {
     if options.strictness == Strictness::Light {
         return input.to_string();
     }
 
+    let mut out = String::with_capacity(input.len() + 8);
+    let mut marks = 0usize;
+    let mut in_fence = false;
+
+    for (index, line) in input.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+
+        let trimmed = line.trim_start();
+        let is_fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+        if is_fence {
+            in_fence = !in_fence;
+            out.push_str(line);
+            continue;
+        }
+        if in_fence || is_indented_code(line) {
+            out.push_str(line);
+            continue;
+        }
+
+        if let Some(mark) = line_mark(line, options) {
+            out.push(mark);
+            marks += 1;
+        }
+        out.push_str(line);
+    }
+
+    report.add(ChangeKind::DirectionMark, marks);
+    out
+}
+
+fn line_mark(line: &str, options: &FixOptions) -> Option<char> {
     let mut rtl = 0usize;
     let mut ltr = 0usize;
     let mut first_rtl: Option<bool> = None;
 
-    for ch in input.chars() {
+    for ch in line.chars() {
         match bidi_class(ch) {
             BidiClass::R | BidiClass::AL => {
                 rtl += 1;
@@ -35,7 +72,7 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
     }
 
     if rtl == 0 || ltr == 0 {
-        return input.to_string();
+        return None;
     }
 
     let dominant_rtl = match options.base_direction {
@@ -50,19 +87,14 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
         }
     };
 
-    let first_is_rtl = first_rtl.unwrap_or(dominant_rtl);
+    let first_is_rtl = first_rtl?;
     if first_is_rtl == dominant_rtl {
-        return input.to_string();
+        return None;
     }
 
-    let mark = if dominant_rtl { '\u{200F}' } else { '\u{200E}' };
-    if input.starts_with(mark) {
-        return input.to_string();
-    }
+    Some(if dominant_rtl { RLM } else { LRM })
+}
 
-    let mut out = String::with_capacity(input.len() + 3);
-    out.push(mark);
-    out.push_str(input);
-    report.add(ChangeKind::DirectionMark, 1);
-    out
+fn is_indented_code(line: &str) -> bool {
+    line.starts_with("    ") || line.starts_with('\t')
 }

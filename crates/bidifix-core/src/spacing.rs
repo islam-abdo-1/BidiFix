@@ -67,11 +67,7 @@ pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixRe
         if is_punctuation_needing_space_after(ch) {
             if let Some((next_ch, _)) = chars.get(index + 1).copied() {
                 let previous = previous_char(&out);
-                if !next_ch.is_whitespace()
-                    && !is_no_space_after(next_ch)
-                    && !is_combining_mark(next_ch)
-                    && !is_decimal_pair(ch, previous, next_ch)
-                {
+                if needs_space_after(ch, previous, next_ch) {
                     out.push(' ');
                     changes += 1;
                 }
@@ -100,6 +96,26 @@ fn is_open_bracket(ch: char) -> bool {
 
 fn is_punctuation_needing_space_after(ch: char) -> bool {
     matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟')
+}
+
+fn needs_space_after(punctuation: char, previous: Option<char>, next: char) -> bool {
+    if next.is_whitespace() || is_no_space_after(next) || is_combining_mark(next) {
+        return false;
+    }
+    if is_decimal_pair(punctuation, previous, next) {
+        return false;
+    }
+
+    // Do not split domains, file names, versions or `key:value` pairs. Arabic
+    // text and sentence punctuation still get the space.
+    if matches!(punctuation, '.' | ':') {
+        let previous_is_ascii = previous.map(|ch| ch.is_ascii_alphanumeric()).unwrap_or(false);
+        if previous_is_ascii && next.is_ascii_alphanumeric() {
+            return false;
+        }
+    }
+
+    true
 }
 
 fn is_no_space_before(ch: char) -> bool {

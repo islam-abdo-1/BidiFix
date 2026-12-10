@@ -5,10 +5,10 @@
 //!
 //! The pipeline is deliberately conservative:
 //!
-//! 1. normalize line endings, Unicode compatibility forms and stray bidi controls;
-//! 2. fix spacing around punctuation while protecting URLs, emails and code;
-//! 3. stabilize the paragraph direction for mixed text;
-//! 4. (later) detect and repair visual-order Arabic from PDFs.
+//! 1. in aggressive mode, reverse high-confidence visual-order Arabic runs;
+//! 2. normalize line endings, Unicode compatibility forms and stray bidi controls;
+//! 3. fix spacing around punctuation while protecting URLs, emails and code;
+//! 4. stabilize the paragraph direction for mixed text.
 //!
 //! Every stage is deterministic and idempotent. Callers can show the report to
 //! explain what changed.
@@ -21,6 +21,7 @@ mod options;
 mod protect;
 mod report;
 mod spacing;
+mod visual;
 
 pub use options::{BaseDirection, FixError, FixOptions, Strictness};
 pub use report::{Change, ChangeKind, FixReport};
@@ -58,11 +59,16 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
     }
 
     let mut report = FixReport::default();
-    let mut text = normalize::normalize(input, options, &mut report);
+    let prepared = if options.strictness == Strictness::Aggressive {
+        visual::repair(input, &mut report)
+    } else {
+        input.to_string()
+    };
+
+    let mut text = normalize::normalize(&prepared, options, &mut report);
     text = spacing::fix_spacing(&text, options, &mut report);
     text = direction::stabilize(&text, options, &mut report);
 
-    let text = text.trim().to_string();
     let changed = text != input;
     Ok(FixResult {
         text,
