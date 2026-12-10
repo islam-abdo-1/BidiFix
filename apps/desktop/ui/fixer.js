@@ -25,7 +25,8 @@
     copy: $("copy"),
     status: $("fixerStatus"),
     strictNote: $("strictNote"),
-    hide: $("hide")
+    hide: $("hide"),
+    openSettingsTop: $("openSettingsTop")
   };
 
   let info = null;
@@ -49,9 +50,25 @@
   }
 
   function applyLanguage() {
-    setLang(info?.settings?.language || "en");
+    const language = info?.settings?.language || "en";
+    setLang(language);
     applyStatic();
     renderNote();
+    for (const button of document.querySelectorAll("[data-lang]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.lang === language));
+    }
+  }
+
+  async function setLanguage(language) {
+    try {
+      const state = await call("get_state");
+      const next = { ...state.settings, language };
+      await call("save_settings", { next });
+      info = await call("get_state");
+      applyLanguage();
+    } catch {
+      // The settings window can still change the language.
+    }
   }
 
   function renderChanges(changes) {
@@ -172,6 +189,14 @@
     els.hide.addEventListener("click", () => {
       call("hide_window", { label: "fixer" }).catch(() => {});
     });
+
+    els.openSettingsTop?.addEventListener("click", () => {
+      call("open_settings").catch(() => {});
+    });
+
+    for (const button of document.querySelectorAll("[data-lang]")) {
+      button.addEventListener("click", () => setLanguage(button.dataset.lang));
+    }
 
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {

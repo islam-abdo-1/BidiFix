@@ -1,6 +1,6 @@
 //! Tray icon, menu and notifications.
 
-use tauri::menu::{Menu, MenuBuilder};
+use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_notification::NotificationExt;
@@ -155,11 +155,49 @@ fn is_error(code: &str) -> bool {
 
 fn menu_for(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
     let text = labels(language);
-    MenuBuilder::new(app)
-        .text("fix", text.fix)
-        .text("fallback", text.fix_text)
+    let settings = crate::read_settings(app);
+
+    let mut builder = MenuBuilder::new(app);
+    builder = builder.item(&menu_item("fix", text.fix, accelerator_for(&settings.shortcut))?);
+    builder = builder.item(&menu_item(
+        "fallback",
+        text.fix_text,
+        accelerator_for(&settings.fallback_shortcut),
+    )?);
+
+    builder
         .separator()
         .text("settings", text.settings)
         .text("quit", text.quit)
         .build()
+}
+
+fn menu_item(
+    id: &str,
+    label: &str,
+    accelerator: Option<String>,
+) -> tauri::Result<tauri::menu::MenuItem<Wry>> {
+    let item = MenuItemBuilder::new(id).text(label);
+    let item = match accelerator {
+        Some(accelerator) => item.accelerator(accelerator.as_str()),
+        None => item,
+    };
+    item.build()
+}
+
+/// Only advertise accelerators Tauri can certainly parse (letters, digits and
+/// F-keys). Other keys still work as global shortcuts, they just do not show
+/// in the tray menu.
+fn accelerator_for(shortcut: &str) -> Option<String> {
+    let key = shortcut.rsplit('+').next()?.trim();
+    let simple = key.len() == 1 && key.chars().next().is_some_and(|ch| ch.is_ascii_alphanumeric());
+    let function_key = key.len() >= 2
+        && key.starts_with('F')
+        && key[1..].chars().all(|ch| ch.is_ascii_digit())
+        && key[1..].parse::<u32>().is_ok_and(|n| (1..=24).contains(&n));
+    if simple || function_key {
+        Some(shortcut.to_string())
+    } else {
+        None
+    }
 }

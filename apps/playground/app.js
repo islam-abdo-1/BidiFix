@@ -38,6 +38,10 @@ const I18N = {
     paste: "Paste",
     clear: "Clear",
     try: "Try an example:",
+    useFixedText: "Use the fixed text as the new input",
+    scFix: "Fix",
+    scFixFocus: "Fix and focus the result",
+    scCopy: "Copy the result",
     exampleBoth: "Wrong keyboard, both ways",
     exampleReversed: "Reversed words",
     exampleVisual: "From a PDF",
@@ -117,6 +121,10 @@ const I18N = {
     paste: "الصق",
     clear: "مسح",
     try: "جرّب مثالًا:",
+    useFixedText: "استخدم النص المُصلَح كمدخل جديد",
+    scFix: "إصلاح",
+    scFixFocus: "إصلاح وتركيز على النتيجة",
+    scCopy: "نسخ النتيجة",
     exampleBoth: "كيبورد غلط بالاتجاهين",
     exampleReversed: "كلمات معكوسة",
     exampleVisual: "من PDF",
@@ -193,7 +201,7 @@ const state = {
 };
 
 const el = {
-  lang: document.getElementById("lang"),
+  swapBtn: document.getElementById("swapBtn"),
   copyInstall: document.getElementById("copyInstall"),
   input: document.getElementById("input"),
   output: document.getElementById("output"),
@@ -233,11 +241,14 @@ function applyLanguage(lang) {
       '<code dir="ltr">lvpfh اثممخ</code> ' + escapeHtml(t("card1Body"));
   }
 
-  el.lang.textContent = state.lang === "ar" ? "English" : "العربية";
-  el.lang.setAttribute(
-    "aria-label",
-    state.lang === "ar" ? t("switchToEnglish") : t("switchToArabic"),
-  );
+  for (const node of document.querySelectorAll("[data-i18n-aria]")) {
+    node.setAttribute("aria-label", t(node.dataset.i18nAria));
+    node.title = t(node.dataset.i18nAria);
+  }
+
+  for (const button of document.querySelectorAll("[data-setlang]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.setlang === state.lang));
+  }
   el.input.placeholder = t("inputPlaceholder");
   el.output.placeholder = t("outputPlaceholder");
   el.input.setAttribute("aria-label", t("inputAria"));
@@ -280,6 +291,18 @@ function updateCounts() {
   el.beforeCount.textContent = String(Array.from(el.input.value).length);
   el.afterCount.textContent = String(Array.from(el.output.value).length);
   el.copy.disabled = el.output.value.length === 0;
+  el.swapBtn.disabled = el.output.value.length === 0;
+}
+
+function useFixedText() {
+  if (!el.output.value) {
+    return;
+  }
+  el.input.value = el.output.value;
+  updateCounts();
+  runFix();
+  el.input.focus();
+  el.input.setSelectionRange(el.input.value.length, el.input.value.length);
 }
 
 function resetOutput() {
@@ -426,6 +449,9 @@ function applyExample(name) {
   if (!text) {
     return;
   }
+  for (const button of document.querySelectorAll("[data-example]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.example === name));
+  }
   el.input.value = text;
   updateCounts();
   runFix();
@@ -438,12 +464,24 @@ function bind() {
   el.paste.addEventListener("click", pasteFromClipboard);
   el.clear.addEventListener("click", clearAll);
   el.copyInstall.addEventListener("click", copyInstallCommand);
-  el.lang.addEventListener("click", () => {
-    applyLanguage(state.lang === "ar" ? "en" : "ar");
-  });
+  el.swapBtn.addEventListener("click", useFixedText);
+  for (const button of document.querySelectorAll("[data-setlang]")) {
+    button.addEventListener("click", () => applyLanguage(button.dataset.setlang));
+  }
   el.input.addEventListener("input", () => {
+    for (const button of document.querySelectorAll("[data-example]")) {
+      button.setAttribute("aria-pressed", "false");
+    }
     updateCounts();
     scheduleFix();
+  });
+  el.input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      runFix();
+      el.output.focus();
+      el.output.select();
+    }
   });
 
   for (const button of document.querySelectorAll("[data-example]")) {
@@ -454,6 +492,17 @@ function bind() {
     if (event.ctrlKey && event.altKey && !event.shiftKey && event.code === "KeyF") {
       event.preventDefault();
       runFix();
+      return;
+    }
+    if (
+      event.ctrlKey &&
+      event.shiftKey &&
+      event.code === "KeyC" &&
+      el.output.value &&
+      document.activeElement !== el.input
+    ) {
+      event.preventDefault();
+      copyResult();
     }
   });
 }

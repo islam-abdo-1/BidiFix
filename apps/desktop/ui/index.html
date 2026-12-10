@@ -17,10 +17,14 @@
       <div class="brand" data-tauri-drag-region>
         <img src="logo.png" alt="">
         <span>BidiFix</span>
-        <span class="chip" id="version">v0.1.1</span>
+        <span class="chip" id="version">v0.1.2</span>
       </div>
       <div class="top-actions">
+        <button type="button" class="icon-btn labelled" id="switchFixer" data-i18n-aria="openFixer">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="2" fill="currentColor" stroke="none"/></g></svg>
+        </button>
         <div class="lang-switch" role="group" data-i18n-aria="language">
+          <svg class="lang-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></g></svg>
           <button type="button" data-lang="en">EN</button>
           <button type="button" data-lang="ar">ع</button>
         </div>
@@ -42,12 +46,22 @@
         <p class="lede" data-i18n="lede"></p>
         <div class="actions">
           <button type="button" class="btn primary" id="fixNow">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 8-14 8z" fill="currentColor"/></svg>
             <span data-i18n="fixNow"></span>
             <kbd id="fixKbd">Ctrl+Alt+F</kbd>
           </button>
-          <button type="button" class="btn ghost" id="openFixer" data-i18n="openFixer"></button>
+          <button type="button" class="btn ghost" id="openFixer">
+            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></g></svg>
+            <span data-i18n="openFixer"></span>
+          </button>
         </div>
         <p class="hint" data-i18n="hint"></p>
+        <p class="shortcuts-line">
+          <span class="sc-item"><kbd id="fixKbd2">Ctrl+Alt+F</kbd><span data-i18n="shortcut"></span></span>
+          <span class="sc-item"><kbd id="fallbackKbd">Ctrl+Alt+Shift+F</kbd><span data-i18n="fallbackShortcut"></span></span>
+          <span class="sc-item"><kbd>Esc</kbd><span data-i18n="scClose"></span></span>
+          <span class="sc-item"><kbd>Ctrl+S</kbd><span data-i18n="scSave"></span></span>
+        </p>
       </section>
 
       <div class="warning" id="warnings" hidden>
@@ -68,7 +82,10 @@
               <span class="sub" data-i18n="shortcutHint"></span>
             </div>
             <div class="control control-col">
-              <button type="button" class="hotkey" id="shortcutBtn" aria-labelledby="shortcutLabel"></button>
+              <button type="button" class="hotkey" id="shortcutBtn" aria-labelledby="shortcutLabel">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" stroke-linecap="round"/></g></svg>
+                <span></span>
+              </button>
               <span class="hotkey-status" id="shortcutStatus"><span class="dot"></span><span></span></span>
             </div>
           </div>
@@ -79,7 +96,10 @@
               <span class="sub" data-i18n="fallbackHint"></span>
             </div>
             <div class="control control-col">
-              <button type="button" class="hotkey" id="fallbackBtn" aria-labelledby="fallbackLabel"></button>
+              <button type="button" class="hotkey" id="fallbackBtn" aria-labelledby="fallbackLabel">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" stroke-linecap="round"/></g></svg>
+                <span></span>
+              </button>
               <span class="hotkey-status" id="fallbackStatus"><span class="dot"></span><span></span></span>
             </div>
           </div>

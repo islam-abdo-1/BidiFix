@@ -133,6 +133,7 @@ pub fn run() {
             commands::set_capture,
             commands::fix_now,
             commands::open_fallback,
+            commands::open_settings,
             commands::take_fallback_text,
             commands::fix_text_input,
             commands::read_clipboard_text,

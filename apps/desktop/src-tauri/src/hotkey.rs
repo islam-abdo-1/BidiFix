@@ -47,7 +47,11 @@ pub fn parse(input: &str) -> Result<Hotkey, String> {
 
     let key = key.ok_or_else(|| "Add a key to the shortcut.".to_string())?;
 
-    if modifiers.is_empty() || modifiers == Modifiers::SHIFT {
+    // A bare letter would fire while typing, so it needs a real modifier.
+    // Function keys are the exception: F8 alone is a common choice for a
+    // one-key shortcut and cannot be typed into text.
+    let needs_modifier = !is_function_key(key);
+    if needs_modifier && (modifiers.is_empty() || modifiers == Modifiers::SHIFT) {
         return Err("Include Ctrl, Alt or Win in the shortcut.".into());
     }
 
@@ -146,6 +150,14 @@ fn key_from_token(token: &str) -> Result<Code, String> {
         }
     }
 
+    if let Some(rest) = upper.strip_prefix("NUMPAD") {
+        if let Ok(digit) = rest.parse::<u32>() {
+            if digit <= 9 {
+                return Ok(numpad_code(digit));
+            }
+        }
+    }
+
     match upper.as_str() {
         "SPACE" => Ok(Code::Space),
         "ENTER" | "RETURN" => Ok(Code::Enter),
@@ -170,6 +182,12 @@ fn key_from_token(token: &str) -> Result<Code, String> {
         "SEMICOLON" => Ok(Code::Semicolon),
         "QUOTE" => Ok(Code::Quote),
         "BACKQUOTE" => Ok(Code::Backquote),
+        "NUMPADADD" => Ok(Code::NumpadAdd),
+        "NUMPADSUBTRACT" => Ok(Code::NumpadSubtract),
+        "NUMPADMULTIPLY" => Ok(Code::NumpadMultiply),
+        "NUMPADDIVIDE" => Ok(Code::NumpadDivide),
+        "NUMPADDECIMAL" => Ok(Code::NumpadDecimal),
+        "NUMPADENTER" => Ok(Code::NumpadEnter),
         _ => Err(format!("Unknown key: {token}")),
     }
 }
@@ -259,6 +277,22 @@ fn display_key(code: Code) -> &'static str {
         Code::Semicolon => "Semicolon",
         Code::Quote => "Quote",
         Code::Backquote => "Backquote",
+        Code::Numpad0 => "Numpad0",
+        Code::Numpad1 => "Numpad1",
+        Code::Numpad2 => "Numpad2",
+        Code::Numpad3 => "Numpad3",
+        Code::Numpad4 => "Numpad4",
+        Code::Numpad5 => "Numpad5",
+        Code::Numpad6 => "Numpad6",
+        Code::Numpad7 => "Numpad7",
+        Code::Numpad8 => "Numpad8",
+        Code::Numpad9 => "Numpad9",
+        Code::NumpadAdd => "NumpadAdd",
+        Code::NumpadSubtract => "NumpadSubtract",
+        Code::NumpadMultiply => "NumpadMultiply",
+        Code::NumpadDivide => "NumpadDivide",
+        Code::NumpadDecimal => "NumpadDecimal",
+        Code::NumpadEnter => "NumpadEnter",
         _ => "Key",
     }
 }
@@ -294,6 +328,51 @@ fn letter_code(ch: char) -> Option<Code> {
         _ => return None,
     };
     Some(code)
+}
+
+fn numpad_code(digit: u32) -> Code {
+    match digit {
+        1 => Code::Numpad1,
+        2 => Code::Numpad2,
+        3 => Code::Numpad3,
+        4 => Code::Numpad4,
+        5 => Code::Numpad5,
+        6 => Code::Numpad6,
+        7 => Code::Numpad7,
+        8 => Code::Numpad8,
+        9 => Code::Numpad9,
+        _ => Code::Numpad0,
+    }
+}
+
+fn is_function_key(code: Code) -> bool {
+    matches!(
+        code,
+        Code::F1
+            | Code::F2
+            | Code::F3
+            | Code::F4
+            | Code::F5
+            | Code::F6
+            | Code::F7
+            | Code::F8
+            | Code::F9
+            | Code::F10
+            | Code::F11
+            | Code::F12
+            | Code::F13
+            | Code::F14
+            | Code::F15
+            | Code::F16
+            | Code::F17
+            | Code::F18
+            | Code::F19
+            | Code::F20
+            | Code::F21
+            | Code::F22
+            | Code::F23
+            | Code::F24
+    )
 }
 
 fn digit_code(digit: u32) -> Code {
@@ -370,5 +449,18 @@ mod tests {
             parse("Win+Shift+Left").unwrap().text,
             "Shift+Win+Left"
         );
+    }
+
+    #[test]
+    fn allows_a_bare_function_key() {
+        assert_eq!(parse("F8").unwrap().text, "F8");
+        assert_eq!(parse("F24").unwrap().text, "F24");
+        assert_eq!(parse("Shift+F8").unwrap().text, "Shift+F8");
+    }
+
+    #[test]
+    fn supports_numpad_keys() {
+        assert_eq!(parse("Ctrl+Alt+Numpad3").unwrap().text, "Ctrl+Alt+Numpad3");
+        assert_eq!(parse("Ctrl+NumpadAdd").unwrap().text, "Ctrl+NumpadAdd");
     }
 }

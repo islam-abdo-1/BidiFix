@@ -29,6 +29,10 @@ pub struct Settings {
     pub strictness: Strictness,
     pub base_direction: BaseDirection,
     pub autostart: bool,
+    /// Set once the autostart default has been applied to an existing install.
+    /// Keeps older settings files (which defaulted to off) from staying off
+    /// forever, while still remembering an explicit opt-out later.
+    pub autostart_migrated: bool,
     pub notifications: bool,
     pub language: Language,
 }
@@ -40,7 +44,8 @@ impl Default for Settings {
             fallback_shortcut: DEFAULT_FALLBACK_SHORTCUT.to_string(),
             strictness: Strictness::Normal,
             base_direction: BaseDirection::Auto,
-            autostart: false,
+            autostart: true,
+            autostart_migrated: false,
             notifications: true,
             language: Language::En,
         }
@@ -113,6 +118,14 @@ pub fn load(app: &AppHandle) -> Loaded {
 pub fn normalize(settings: &mut Settings, warnings: &mut Vec<Warning>) {
     settings.strictness = Strictness::Normal;
     settings.base_direction = BaseDirection::Auto;
+
+    // BidiFix is meant to be running from the moment Windows starts. Older
+    // installs saved `autostart: false` as the default, so turn it on once
+    // and remember that, which still allows a deliberate opt-out afterwards.
+    if !settings.autostart_migrated {
+        settings.autostart = true;
+        settings.autostart_migrated = true;
+    }
     match hotkey::parse(&settings.shortcut) {
         Ok(parsed) => settings.shortcut = parsed.text,
         Err(err) => {
@@ -183,4 +196,39 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
         .app_config_dir()
         .ok()
         .map(|dir| dir.join("settings.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn autostart_is_on_by_default() {
+        assert!(Settings::default().autostart);
+    }
+
+    #[test]
+    fn older_settings_are_migrated_to_autostart_on() {
+        let mut settings = Settings {
+            autostart: false,
+            autostart_migrated: false,
+            ..Default::default()
+        };
+        let mut warnings = Vec::new();
+        normalize(&mut settings, &mut warnings);
+        assert!(settings.autostart);
+        assert!(settings.autostart_migrated);
+    }
+
+    #[test]
+    fn an_explicit_autostart_opt_out_is_kept() {
+        let mut settings = Settings {
+            autostart: false,
+            autostart_migrated: true,
+            ..Default::default()
+        };
+        let mut warnings = Vec::new();
+        normalize(&mut settings, &mut warnings);
+        assert!(!settings.autostart);
+    }
 }

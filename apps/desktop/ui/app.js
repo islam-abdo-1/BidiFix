@@ -18,7 +18,8 @@
     fallbackShortcut: "Ctrl+Alt+Shift+F",
     strictness: "normal",
     baseDirection: "auto",
-    autostart: false,
+    autostart: true,
+    autostartMigrated: false,
     notifications: true,
     language: "en"
   };
@@ -37,6 +38,9 @@
   const els = {
     version: $("version"),
     fixKbd: $("fixKbd"),
+    fixKbd2: $("fixKbd2"),
+    fallbackKbd: $("fallbackKbd"),
+    switchFixer: $("switchFixer"),
     fixNow: $("fixNow"),
     openFixer: $("openFixer"),
     hide: $("hide"),
@@ -74,7 +78,14 @@
     if (/^Key[A-Z]$/.test(code)) return code.slice(3);
     if (/^Digit[0-9]$/.test(code)) return code.slice(5);
     if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+    if (/^Numpad[0-9]$/.test(code)) return code;
     const named = {
+      NumpadAdd: "NumpadAdd",
+      NumpadSubtract: "NumpadSubtract",
+      NumpadMultiply: "NumpadMultiply",
+      NumpadDivide: "NumpadDivide",
+      NumpadDecimal: "NumpadDecimal",
+      NumpadEnter: "NumpadEnter",
       Space: "Space",
       Enter: "Enter",
       Tab: "Tab",
@@ -122,7 +133,8 @@
     const saved = field === "shortcut" ? info?.settings?.shortcut : info?.settings?.fallbackShortcut;
     const changed = Boolean(info) && saved !== value;
 
-    button.textContent = capturing === field ? tr("capturePrompt") : value;
+    const labelTarget = button.querySelector("span") || button;
+    labelTarget.textContent = capturing === field ? tr("capturePrompt") : value;
     button.classList.toggle("capturing", capturing === field);
 
     let text;
@@ -165,8 +177,10 @@
     setLang(draft.language);
     applyStatic();
 
-    els.version.textContent = info ? `v${info.version}` : "v0.1.1";
+    els.version.textContent = info ? `v${info.version}` : "v0.1.2";
     els.fixKbd.textContent = draft.shortcut;
+    if (els.fixKbd2) els.fixKbd2.textContent = draft.shortcut;
+    if (els.fallbackKbd) els.fallbackKbd.textContent = draft.fallbackShortcut;
 
     for (const button of document.querySelectorAll("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === draft.language));
@@ -199,7 +213,13 @@
   }
 
   function bindHotkeyField(button, field) {
-    button.addEventListener("click", () => startCapture(field));
+    button.addEventListener("click", () => {
+      if (capturing === field) {
+        stopCapture();
+      } else {
+        startCapture(field);
+      }
+    });
 
     button.addEventListener("keydown", (event) => {
       if (capturing !== field) return;
@@ -214,7 +234,8 @@
       const key = keyFromEvent(event);
       if (!key) return;
 
-      if (!event.ctrlKey && !event.altKey && !event.metaKey) {
+      const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
+      if (!event.ctrlKey && !event.altKey && !event.metaKey && !isFunctionKey) {
         showStatus(tr("modifierRequired"), true);
         return;
       }
@@ -319,6 +340,23 @@
       stopCapture();
       call("open_fallback").catch(() => {});
     });
+
+    els.switchFixer?.addEventListener("click", () => {
+      stopCapture();
+      call("open_fallback").catch(() => {});
+    });
+
+    const listen = tauri?.event?.listen;
+    if (listen) {
+      listen("settings-changed", (event) => {
+        if (!event?.payload) return;
+        const wasDirty = isDirty();
+        info = info || {};
+        info.settings = event.payload;
+        if (!wasDirty) draft = { ...event.payload };
+        render();
+      }).catch(() => {});
+    }
 
     document.addEventListener("keydown", (event) => {
       if (capturing) return;

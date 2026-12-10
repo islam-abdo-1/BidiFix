@@ -116,7 +116,7 @@ fn persist(
     state.replace_settings(next.clone());
     state.clear_warnings();
 
-    if language_changed {
+    if language_changed || shortcuts_changed {
         tray::refresh_menu(app);
     }
     if autostart_changed {
@@ -152,6 +152,11 @@ pub fn fix_now(app: AppHandle) {
 #[tauri::command]
 pub fn open_fallback(app: AppHandle) {
     std::thread::spawn(move || tray::open_fallback(&app));
+}
+
+#[tauri::command]
+pub fn open_settings(app: AppHandle) {
+    std::thread::spawn(move || tray::show_settings(&app));
 }
 
 #[tauri::command]

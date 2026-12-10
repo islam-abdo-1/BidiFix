@@ -947,6 +947,117 @@ html[dir="rtl"] .install-box {
   unicode-bidi: embed;
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-radius-pill);
+  background: rgba(255, 255, 255, 0.035);
+  flex-shrink: 0;
+}
+
+.lang-switch .lang-icon {
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 6px;
+  color: var(--bf-muted);
+}
+
+.lang-switch button {
+  min-width: 42px;
+  padding: 7px 12px;
+  border-radius: var(--bf-radius-pill);
+  color: var(--bf-muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.lang-switch button:hover {
+  color: var(--bf-white);
+}
+
+.lang-switch button[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(47, 123, 255, 0.95), rgba(18, 59, 158, 0.95));
+  color: #ffffff;
+}
+
+.swap-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  align-self: center;
+  border: 1px solid var(--bf-line);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--bf-cyan);
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease, opacity 160ms ease;
+}
+
+.swap-btn:hover:not(:disabled) {
+  background: rgba(56, 214, 255, 0.14);
+  transform: translateX(2px);
+}
+
+html[dir="rtl"] .swap-btn:hover:not(:disabled) {
+  transform: translateX(-2px) scaleX(-1);
+}
+
+.swap-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.link-button .btn-icon {
+  vertical-align: -3px;
+  margin-inline-end: 4px;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: rgba(56, 214, 255, 0.55);
+  background: rgba(47, 123, 255, 0.22);
+  color: #ffffff;
+}
+
+.shortcut-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 14px 0 0;
+  color: var(--bf-muted);
+  font-size: 11.5px;
+}
+
+.sc-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sc-item kbd {
+  padding: 2px 7px;
+  border: 1px solid var(--bf-line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--bf-white);
+  font-family: var(--bf-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

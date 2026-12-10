@@ -20,6 +20,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Tauri 2 tray app: global fix shortcut with clipboard save/restore, fallback fixer window, settings (shortcuts, autostart, notifications, language), NSIS installer and portable build.
 - Download-first website with a one-line PowerShell installer.
 
+## [0.1.2] - 2026-12-11
+
+### Added
+
+- The fix shortcut can be any combination you like (click the box, press the keys): F-keys work on their own and numpad keys are supported. Shortcut hints are shown in the settings window and as accelerators in the tray menu.
+- BidiFix starts with Windows by default; older installs are migrated once, and turning it off still sticks.
+- One-click switching between the settings and text-fixer windows, a language switch in both windows, and icons on the main actions. The website gained a language switcher, a use-the-result swap button, example highlighting and keyboard shortcuts (Ctrl+Enter, Ctrl+Shift+C).
+
 ## [0.1.1] - 2026-12-11
 
 ### Fixed

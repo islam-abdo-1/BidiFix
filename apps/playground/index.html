@@ -103,7 +103,11 @@
           <h2 id="demoTitle" data-i18n="demoTitle">Paste it. Fix it. Copy it.</h2>
           <p class="muted" data-i18n="demoNote">The same engine as the app, running in this tab. Nothing leaves your browser.</p>
         </div>
-        <button id="lang" class="pill pill-ghost" type="button" aria-label="Switch to Arabic">العربية</button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <svg class="lang-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></g></svg>
+          <button type="button" data-setlang="en" aria-pressed="true">EN</button>
+          <button type="button" data-setlang="ar" aria-pressed="false">ع</button>
+        </div>
       </div>
 
       <div id="engineNotice" class="notice" hidden>
@@ -118,7 +122,9 @@
           </span>
           <textarea id="input" dir="auto" spellcheck="false" placeholder="lvpfh اثممخ" aria-label="Text to fix"></textarea>
         </label>
-        <div class="swap" aria-hidden="true">→</div>
+        <button type="button" id="swapBtn" class="swap-btn" disabled data-i18n-aria="useFixedText" title="">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13m0 0l-3.5-3.5M17 8l-3.5 3.5"/><path d="M20 16H7m0 0l3.5-3.5M7 16l3.5 3.5"/></g></svg>
+        </button>
         <label class="pane">
           <span class="pane-label">
             <span data-i18n="after">After</span>
@@ -130,14 +136,30 @@
 
       <div class="demo-actions">
         <button id="fix" class="pill pill-light" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 8-14 8z" fill="currentColor"/></svg>
           <span data-i18n="fix">Fix text</span>
           <kbd>Ctrl Alt F</kbd>
         </button>
-        <button id="copy" class="pill pill-ghost" type="button" disabled data-i18n="copy">Copy result</button>
-        <button id="paste" class="pill pill-ghost" type="button" data-i18n="paste">Paste</button>
-        <button id="clear" class="link-button" type="button" data-i18n="clear">Clear</button>
+        <button id="copy" class="pill pill-ghost" type="button" disabled>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g></svg>
+          <span data-i18n="copy">Copy result</span>
+        </button>
+        <button id="paste" class="pill pill-ghost" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 12h6M9 16h4"/></g></svg>
+          <span data-i18n="paste">Paste</span>
+        </button>
+        <button id="clear" class="link-button" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></g></svg>
+          <span data-i18n="clear">Clear</span>
+        </button>
         <span id="status" class="status" role="status" aria-live="polite"></span>
       </div>
+
+      <p class="shortcut-hints">
+        <span class="sc-item"><kbd>Ctrl+Alt+F</kbd><span data-i18n="scFix">Fix</span></span>
+        <span class="sc-item"><kbd>Ctrl+Enter</kbd><span data-i18n="scFixFocus">Fix and focus the result</span></span>
+        <span class="sc-item"><kbd>Ctrl+Shift+C</kbd><span data-i18n="scCopy">Copy the result</span></span>
+      </p>
 
       <div id="report" class="report" aria-live="polite"></div>
 
