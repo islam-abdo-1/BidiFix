@@ -172,6 +172,7 @@ const CHANGE_LABELS = {
   bidiControlsRemoved: "changeControls",
   whitespace: "changeWhitespace",
   punctuation: "changePunctuation",
+  layout: "changeLayout",
   directionMark: "changeDirection",
   visualOrder: "changeVisual",
 };
