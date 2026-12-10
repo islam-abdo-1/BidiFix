@@ -56,7 +56,7 @@ fn trim_line_ends(input: &str, report: &mut FixReport) -> String {
         if index > 0 {
             out.push('\n');
         }
-        let trimmed = line.trim_end_matches(|c: char| c == ' ' || c == '\t');
+        let trimmed = line.trim_end_matches([' ', '\t']);
         if trimmed.len() != line.len() {
             changed += 1;
         }
