@@ -535,7 +535,7 @@ fn latin_variants(text: &str) -> Vec<String> {
 }
 
 fn arabic_variants(text: &str) -> Vec<String> {
-    if !text.contains('لا') && !text.contains("لأ") && !text.contains("لإ") && !text.contains("لآ") {
+    if !text.contains("لا") && !text.contains("لأ") && !text.contains("لإ") && !text.contains("لآ") {
         return Vec::new();
     }
     vec![map_arabic_to_latin(text, false)]

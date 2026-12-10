@@ -29,6 +29,8 @@ After:   مرحبا بالعالم, أنا أستخدم VS Code
 - Global shortcut (default `Ctrl+Alt+F`) fixes the current selection in any Windows app.
 - Tray window for pasting text, previewing the fix and copying the result.
 - Clipboard is saved and restored, including images and files.
+- Wrong-keyboard repair: if Arabic was typed while the English layout was active (or the reverse), BidiFix transliterates the text back using the Windows Arabic 101 mapping.
+- Mixed AI answers: inline English terms, code and formulas keep their order while each line gets the correct Arabic/English base direction.
 - Settings: shortcut, start with Windows, strictness (light / normal / aggressive), English/Arabic UI with full RTL.
 - Graceful fallback when an app blocks simulated input or runs elevated.
 

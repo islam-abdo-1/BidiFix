@@ -33,18 +33,18 @@ Only the core and WASM crates exist at the first milestone. The desktop and webs
 
 ## Core pipeline
 
-1. **Normalize.** Normalize line endings, remove BOM, zero-width spaces and stray bidi controls, apply NFKC (which maps Arabic presentation forms from PDFs to base letters), and optionally remove tatweel in aggressive mode.
-2. **Protect.** Build a byte mask for URLs, emails, inline code and fenced code so later rules cannot damage them.
-3. **Spacing.** Collapse whitespace, remove spaces before punctuation, add a space after sentence punctuation, and respect decimals, times, URLs and code.
-4. **Direction.** Count strong RTL/LTR characters. If the first strong character disagrees with the dominant direction, prepend one invisible LRM/RLM so the pasted text keeps its base direction in any app. Light mode skips this.
-5. **Visual order** (next milestone). Detect Arabic presentation forms whose contextual shapes are inconsistent with logical order, reverse only high-confidence words, and expand Lam-Alef ligatures correctly.
+1. **Visual order** (aggressive only). Detect high-confidence visual-order Arabic runs, such as text extracted from a PDF or a legacy Windows control, and reverse only the runs whose reversed form matches known words.
+2. **Normalize.** Normalize line endings, remove BOM, zero-width spaces and stray bidi controls, apply NFKC (which maps Arabic presentation forms from PDFs to base letters), and optionally remove tatweel in aggressive mode.
+3. **Keyboard layout.** Detect text typed with the wrong layout. It maps candidate words through the Windows Arabic 101 layout in both directions, scores the source and target with a small language model (common words, vowels, common letter pairs), and rewrites only when the evidence is one-sided. Correct English or Arabic words, URLs, emails, paths and code are left alone. Light mode skips this.
+4. **Protect + spacing.** Build a byte mask for URLs, emails, inline code and fenced code, then collapse whitespace, remove spaces before punctuation, add a space after sentence punctuation, and respect decimals, times, URLs and code.
+5. **Direction.** Count strong RTL/LTR characters while ignoring protected ranges, so a long URL or code span cannot flip an Arabic paragraph. If the first strong character disagrees with the dominant direction, prepend one invisible LRM/RLM so the pasted text keeps its base direction in any app. Light mode skips this.
 
 Every stage is deterministic. The public `fix` function is idempotent: fixing already-fixed text returns the same text.
 
 ## Strictness
 
-- **Light**: safe cleanups only; no invisible marks, no reordering.
-- **Normal** (default): light plus direction stabilization.
+- **Light**: safe cleanups only; no invisible marks, no reordering, no keyboard-layout transliteration.
+- **Normal** (default): light plus keyboard-layout repair and direction stabilization.
 - **Aggressive**: normal plus high-confidence visual-order repair and tatweel removal. Can change correct text; the UI must warn and the user can undo.
 
 ## Desktop shell (planned)
