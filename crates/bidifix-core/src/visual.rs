@@ -2,7 +2,9 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::report::{ChangeKind, FixReport};
-use crate::script::{fold_arabic, is_arabic_letter, is_arabicish, COMMON_ARABIC_WORDS};
+use crate::script::{
+    fold_arabic, is_arabic_letter, is_arabicish, COMMON_ARABIC_PHRASES, COMMON_ARABIC_WORDS,
+};
 
 /// Reverse high-confidence visual-order Arabic runs.
 ///
@@ -53,11 +55,12 @@ fn repair_line(line: &str) -> (String, usize) {
     for (start, end) in arabic_spans(line) {
         out.push_str(&line[last..start]);
         let span = &line[start..end];
-        if should_reverse(span) {
-            out.push_str(&reverse_graphemes(span));
-            reversed += 1;
-        } else {
-            out.push_str(span);
+        match corrected_span(span) {
+            Some(corrected) => {
+                out.push_str(&corrected);
+                reversed += 1;
+            }
+            None => out.push_str(span),
         }
         last = end;
     }
@@ -127,35 +130,57 @@ fn push_trimmed_span(input: &str, mut start: usize, mut end: usize, spans: &mut 
     }
 }
 
-fn should_reverse(span: &str) -> bool {
+fn corrected_span(span: &str) -> Option<String> {
     let normalized: String = span.nfkc().collect();
     let words: Vec<&str> = normalized.split_whitespace().collect();
     if words.is_empty() {
-        return false;
+        return None;
     }
 
-    let original_score = score_words(words.iter().copied());
-    if original_score == words.len() {
-        return false;
+    let original_score = score_sequence(words.iter().copied());
+    let full_reverse = reverse_graphemes(span);
+    let word_reverse = words.iter().rev().copied().collect::<Vec<_>>().join(" ");
+
+    let full_score = score_sequence(full_reverse.split_whitespace());
+    let word_score = score_sequence(word_reverse.split_whitespace());
+
+    let (candidate, candidate_score) = if full_score >= word_score {
+        (&full_reverse, full_score)
+    } else {
+        (&word_reverse, word_score)
+    };
+
+    if candidate_score > original_score {
+        Some(candidate.to_string())
+    } else {
+        None
     }
-
-    let reversed_words: Vec<String> = words
-        .iter()
-        .rev()
-        .map(|word| reverse_graphemes(word))
-        .collect();
-    let reversed_score = score_words(reversed_words.iter().map(String::as_str));
-
-    reversed_score > original_score && reversed_score > 0
 }
 
-fn score_words<'a>(words: impl Iterator<Item = &'a str>) -> usize {
-    words
-        .filter(|word| {
-            let folded = fold_arabic(word);
-            !folded.is_empty() && COMMON_ARABIC_WORDS.contains(&folded)
-        })
-        .count()
+fn score_sequence<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
+    let folded: Vec<String> = words
+        .map(fold_arabic)
+        .filter(|word| !word.is_empty())
+        .collect();
+    if folded.is_empty() {
+        return 0;
+    }
+
+    let mut score = 0i32;
+    for word in &folded {
+        if COMMON_ARABIC_WORDS.contains(word) {
+            score += 10;
+        }
+    }
+
+    for pair in folded.windows(2) {
+        let phrase = format!("{} {}", pair[0], pair[1]);
+        if COMMON_ARABIC_PHRASES.contains(&phrase) {
+            score += 25;
+        }
+    }
+
+    score
 }
 
 fn reverse_graphemes(text: &str) -> String {

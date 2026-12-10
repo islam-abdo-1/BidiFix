@@ -3,15 +3,22 @@ use serde::{Deserialize, Serialize};
 use crate::MAX_INPUT_CHARS;
 
 /// How much the engine is allowed to change.
+///
+/// The apps do not expose this choice: they always use `Normal`, which is the
+/// full safe fix. The variants exist for library callers that need a gentler
+/// pass or the extra aggressive cleanups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Strictness {
-    /// Safe cleanups only: no direction marks and no reordering.
+    /// Safe cleanups only: no direction marks, no reordering and no
+    /// keyboard-layout repair.
     Light,
-    /// Safe cleanups plus direction stabilization. The default.
+    /// The full fix: cleanups, keyboard-layout repair (including words that
+    /// are reversed as well as typed on the wrong layout), visual-order
+    /// repair and direction stabilization. The default.
     #[default]
     Normal,
-    /// Also repairs high-confidence visual-order text. Can change correct text.
+    /// Normal plus tatweel removal. Can change text that was intentional.
     Aggressive,
 }
 

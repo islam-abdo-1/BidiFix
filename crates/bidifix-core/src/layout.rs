@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::options::{FixOptions, Strictness};
 use crate::protect;
 use crate::report::{ChangeKind, FixReport};
@@ -68,11 +70,7 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
         return (line.to_string(), 0);
     }
 
-    let direction = match detect_direction(line, mask) {
-        Some(direction) => direction,
-        None => return (line.to_string(), 0),
-    };
-
+    let hint = detect_direction(line, mask);
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut converted = 0usize;
@@ -88,7 +86,7 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
         if protected {
             out.push_str(token);
         } else {
-            let (replacement, changed) = convert_token(token, direction);
+            let (replacement, changed) = convert_token(token, hint);
             if changed {
                 converted += 1;
             }
@@ -180,43 +178,211 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
     }
 }
 
-fn convert_token(token: &str, direction: Direction) -> (String, bool) {
+#[derive(Debug, Clone)]
+struct Candidate {
+    text: String,
+    score: i32,
+    same_script: bool,
+}
+
+fn convert_token(token: &str, hint: Option<Direction>) -> (String, bool) {
     let info = classify(token);
-    match direction {
-        Direction::ToArabic => {
-            if info.script != Script::Latin || info.mapped < 2 || info.all_upper {
-                return (token.to_string(), false);
-            }
-            if english_score(token) >= SOURCE_CONFIDENT {
-                return (token.to_string(), false);
-            }
-            let (candidate, score) = best_latin_to_arabic(token);
-            if score >= CONVERT_CONFIDENT && candidate.as_str() != token && contains_arabic_letter(&candidate) {
-                (candidate, true)
-            } else {
-                (token.to_string(), false)
+    if info.script == Script::None || info.script == Script::Mixed {
+        return (token.to_string(), false);
+    }
+    if info.all_upper || info.has_marks || has_inner_upper(token) || info.mapped < 2 {
+        return (token.to_string(), false);
+    }
+
+    let source_score = match info.script {
+        Script::Latin => english_score(token),
+        Script::Arabic => arabic_score(token),
+        Script::Mixed | Script::None => 0,
+    };
+
+    // A word that already looks correct in its own script is never touched.
+    // This is what keeps ordinary English and Arabic sentences intact while
+    // still allowing a line to contain errors in both directions.
+    if source_score >= SOURCE_KEEP {
+        return (token.to_string(), false);
+    }
+
+    let mut best = Candidate {
+        text: token.to_string(),
+        score: source_score,
+        same_script: true,
+    };
+    let mut candidates = Vec::with_capacity(4);
+
+    match info.script {
+        Script::Latin => {
+            push_candidate(
+                &mut candidates,
+                token,
+                map_latin_to_arabic(token),
+                Direction::ToArabic,
+                false,
+                info.mapped,
+                hint,
+            );
+            push_candidate(
+                &mut candidates,
+                token,
+                map_latin_to_arabic(&reverse_graphemes(token)),
+                Direction::ToArabic,
+                false,
+                info.mapped,
+                hint,
+            );
+            // A Latin word copied from a visual-order source may have its
+            // letters reversed. Only accept a real dictionary word.
+            if info.mapped >= 3 && source_score < SOURCE_KEEP - 10 {
+                push_candidate(
+                    &mut candidates,
+                    token,
+                    reverse_graphemes(token),
+                    Direction::ToLatin,
+                    true,
+                    info.mapped,
+                    hint,
+                );
             }
         }
-        Direction::ToLatin => {
-            if info.script != Script::Arabic || info.mapped < 2 || info.has_marks {
-                return (token.to_string(), false);
-            }
-            if arabic_score(token) >= SOURCE_CONFIDENT {
-                return (token.to_string(), false);
-            }
-            let (candidate, score) = best_arabic_to_latin(token);
-            if score >= CONVERT_CONFIDENT && candidate.as_str() != token && contains_latin_letter(&candidate) {
-                (candidate, true)
-            } else {
-                (token.to_string(), false)
+        Script::Arabic => {
+            push_candidate(
+                &mut candidates,
+                token,
+                map_arabic_to_latin(token, true),
+                Direction::ToLatin,
+                false,
+                info.mapped,
+                hint,
+            );
+            push_candidate(
+                &mut candidates,
+                token,
+                map_arabic_to_latin(&reverse_graphemes(token), true),
+                Direction::ToLatin,
+                false,
+                info.mapped,
+                hint,
+            );
+            if info.mapped >= 3 && source_score < SOURCE_KEEP - 10 {
+                push_candidate(
+                    &mut candidates,
+                    token,
+                    reverse_graphemes(token),
+                    Direction::ToArabic,
+                    true,
+                    info.mapped,
+                    hint,
+                );
             }
         }
+        Script::Mixed | Script::None => {}
+    }
+
+    for candidate in candidates {
+        if candidate.score > best.score {
+            best = candidate;
+        }
+    }
+
+    if best.text == token {
+        return (token.to_string(), false);
+    }
+
+    let required_delta = if best.same_script {
+        SAME_SCRIPT_DELTA
+    } else {
+        CROSS_SCRIPT_DELTA
+    };
+    let required_score = if best.same_script {
+        SAME_SCRIPT_CONFIDENT
+    } else {
+        CONVERT_CONFIDENT
+    };
+
+    if best.score >= required_score && best.score - source_score >= required_delta {
+        (best.text, true)
+    } else {
+        (token.to_string(), false)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn push_candidate(
+    candidates: &mut Vec<Candidate>,
+    token: &str,
+    text: String,
+    direction: Direction,
+    same_script: bool,
+    mapped: usize,
+    hint: Option<Direction>,
+) {
+    if text == token {
+        return;
+    }
+
+    let Some(score) = script_score(&text) else {
+        return;
+    };
+
+    if same_script {
+        if mapped < 3 || score < SAME_SCRIPT_CONFIDENT {
+            return;
+        }
+    } else if mapped < 3 && hint != Some(direction) {
+        // Two- and three-key words are ambiguous (`td`, `ls`, `id`). Only
+        // convert them when the rest of the line already points one way.
+        return;
+    }
+
+    candidates.push(Candidate {
+        text,
+        score,
+        same_script,
+    });
+}
+
+fn script_score(text: &str) -> Option<i32> {
+    let mut latin = 0usize;
+    let mut arabic = 0usize;
+
+    for ch in text.chars() {
+        if ch.is_ascii_alphabetic() {
+            latin += 1;
+        } else if is_arabic_letter(ch) {
+            arabic += 1;
+        }
+    }
+
+    if latin > 0 && arabic == 0 {
+        Some(english_score(text))
+    } else if arabic > 0 && latin == 0 {
+        Some(arabic_score(text))
+    } else {
+        None
+    }
+}
+
+fn has_inner_upper(text: &str) -> bool {
+    let mut chars = text.chars();
+    let _ = chars.next();
+    chars.any(|ch| ch.is_ascii_uppercase())
+}
+
+fn reverse_graphemes(text: &str) -> String {
+    text.graphemes(true).rev().collect()
+}
+
 const SOURCE_CONFIDENT: i32 = 50;
+const SOURCE_KEEP: i32 = 80;
 const TARGET_CONFIDENT: i32 = 50;
-const CONVERT_CONFIDENT: i32 = 35;
+const CONVERT_CONFIDENT: i32 = 40;
+const SAME_SCRIPT_CONFIDENT: i32 = 90;
+const CROSS_SCRIPT_DELTA: i32 = 45;
+const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
 
@@ -340,14 +506,6 @@ fn classify(text: &str) -> TokenInfo {
         all_upper: latin > 0 && upper == latin,
         has_marks,
     }
-}
-
-fn contains_arabic_letter(text: &str) -> bool {
-    text.chars().any(is_arabic_letter)
-}
-
-fn contains_latin_letter(text: &str) -> bool {
-    text.chars().any(|ch| ch.is_ascii_alphabetic())
 }
 
 fn is_mapped_punctuation(ch: char) -> bool {
@@ -1115,6 +1273,14 @@ mod tests {
             .text
     }
 
+    fn run_aggressive(input: &str) -> String {
+        let options = FixOptions {
+            strictness: Strictness::Aggressive,
+            ..FixOptions::default()
+        };
+        fix(input, &options).expect("fix succeeds").text
+    }
+
     #[test]
     fn repairs_arabic_typed_on_an_english_layout() {
         assert_eq!(run("lvpfh hguhgl"), "مرحبا العالم");
@@ -1128,6 +1294,22 @@ mod tests {
     }
 
     #[test]
+    fn repairs_both_layout_directions_in_one_line() {
+        assert_eq!(run("lvpfh اثممخ"), "مرحبا hello");
+        assert_eq!(run("hello lvpfh اثممخ"), "hello مرحبا hello");
+    }
+
+    #[test]
+    fn repairs_reversed_wrong_layout_words() {
+        assert_eq!(run("hfpvl خممثا"), "مرحبا hello");
+    }
+
+    #[test]
+    fn repairs_a_reversed_line_after_layout_conversion() {
+        assert_eq!(run_aggressive("hguhgl lvpfh"), "مرحبا العالم");
+    }
+
+    #[test]
     fn handles_letters_on_bracket_keys() {
         assert_eq!(run("[]h"), "جدا");
     }
@@ -1136,6 +1318,7 @@ mod tests {
     fn leaves_intentional_english_and_arabic_alone() {
         assert_eq!(run("hello world"), "hello world");
         assert_eq!(run("مرحبا بالعالم"), "مرحبا بالعالم");
+        assert_eq!(run("OpenCode and BidiFix"), "OpenCode and BidiFix");
     }
 
     #[test]
@@ -1157,5 +1340,7 @@ mod tests {
     fn layout_repair_is_idempotent() {
         let once = run("lvpfh hguhgl");
         assert_eq!(run(&once), once);
+        let mixed = run("lvpfh اثممخ");
+        assert_eq!(run(&mixed), mixed);
     }
 }

@@ -132,9 +132,9 @@
       "options": { "strictness": "aggressive" }
     },
     {
-      "name": "visual order normal untouched",
+      "name": "visual order repaired by default",
       "input": "ملاعلاب ابحرم",
-      "expected": "ملاعلاب ابحرم"
+      "expected": "مرحبا بالعالم"
     },
     {
       "name": "aggressive keeps fenced code",
@@ -203,6 +203,21 @@
       "name": "wrong keyboard code untouched",
       "input": "const x = 'lvpfh';",
       "expected": "const x = 'lvpfh';"
+    },
+    {
+      "name": "wrong keyboard both directions in one line",
+      "input": "lvpfh اثممخ",
+      "expected": "مرحبا hello"
+    },
+    {
+      "name": "reversed wrong keyboard words",
+      "input": "hfpvl خممثا",
+      "expected": "مرحبا hello"
+    },
+    {
+      "name": "reversed word order after layout repair",
+      "input": "hguhgl lvpfh",
+      "expected": "مرحبا العالم"
     }
   ]
 }

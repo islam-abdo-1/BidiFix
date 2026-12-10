@@ -5,9 +5,10 @@
 //!
 //! The pipeline is deliberately conservative:
 //!
-//! 1. in aggressive mode, reverse high-confidence visual-order Arabic runs;
-//! 2. normalize line endings, Unicode compatibility forms and stray bidi controls;
-//! 3. repair text typed with the wrong keyboard layout;
+//! 1. normalize line endings, Unicode compatibility forms and stray bidi controls;
+//! 2. repair text typed with the wrong keyboard layout, including lines that
+//!    contain errors in both directions and words that were also reversed;
+//! 3. reverse high-confidence visual-order Arabic runs;
 //! 4. fix spacing around punctuation while protecting URLs, emails and code;
 //! 5. stabilize the paragraph direction for mixed text.
 //!
@@ -62,14 +63,11 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
     }
 
     let mut report = FixReport::default();
-    let prepared = if options.strictness == Strictness::Aggressive {
-        visual::repair(input, &mut report)
-    } else {
-        input.to_string()
-    };
-
-    let mut text = normalize::normalize(&prepared, options, &mut report);
+    let mut text = normalize::normalize(input, options, &mut report);
     text = layout::repair(&text, options, &mut report);
+    if options.strictness != Strictness::Light {
+        text = visual::repair(&text, &mut report);
+    }
     text = spacing::fix_spacing(&text, options, &mut report);
     text = direction::stabilize(&text, options, &mut report);
 
