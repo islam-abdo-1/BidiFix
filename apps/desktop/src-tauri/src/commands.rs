@@ -78,8 +78,10 @@ pub async fn reset_settings(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SaveOutcome, CommandError> {
-    let mut next = Settings::default();
-    next.language = state.snapshot().language;
+    let next = Settings {
+        language: state.snapshot().language,
+        ..Settings::default()
+    };
     persist(&app, state.inner(), next, Vec::new())
 }
 

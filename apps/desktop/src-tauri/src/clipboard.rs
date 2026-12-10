@@ -138,7 +138,7 @@ pub fn read_text() -> Option<String> {
         }
 
         let size = unsafe { GlobalSize(handle) };
-        if size < 2 || size > MAX_FORMAT_BYTES {
+        if !(2..=MAX_FORMAT_BYTES).contains(&size) {
             return None;
         }
 
