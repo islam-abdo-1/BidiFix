@@ -31,6 +31,7 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
     let mask = protect::protected_mask(input);
     let mut out = String::with_capacity(input.len());
     let mut converted = 0usize;
+    let mut same_script_reversed = 0usize;
     let mut in_fence = false;
     let mut line_start = 0usize;
 
@@ -55,25 +56,30 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
 
         let line_end = line_start + line.len();
         let line_mask = &mask[line_start..line_end];
-        let (fixed, count) = repair_line(line, line_mask);
-        converted += count;
+        let (fixed, cross, same) = repair_line(line, line_mask);
+        converted += cross;
+        same_script_reversed += same;
         out.push_str(&fixed);
         line_start = line_end + 1;
     }
 
     report.add(ChangeKind::Layout, converted);
+    // A same-script reversal is really a visual-order repair, not a layout
+    // conversion, so report it under that kind.
+    report.add(ChangeKind::VisualOrder, same_script_reversed);
     out
 }
 
-fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
+fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
     if looks_like_code_line(line) {
-        return (line.to_string(), 0);
+        return (line.to_string(), 0, 0);
     }
 
     let hint = detect_direction(line, mask);
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut converted = 0usize;
+    let mut same_script_reversed = 0usize;
 
     for (start, end) in token_ranges(line) {
         out.push_str(&line[last..start]);
@@ -86,9 +92,11 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
         if protected {
             out.push_str(token);
         } else {
-            let (replacement, changed) = convert_token(token, hint);
-            if changed {
-                converted += 1;
+            let (replacement, conversion) = convert_token(token, hint);
+            match conversion {
+                Conversion::CrossScript => converted += 1,
+                Conversion::SameScript => same_script_reversed += 1,
+                Conversion::None => {}
             }
             out.push_str(&replacement);
         }
@@ -96,7 +104,16 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
     }
     out.push_str(&line[last..]);
 
-    (out, converted)
+    (out, converted, same_script_reversed)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Conversion {
+    None,
+    /// The token moved between scripts (wrong keyboard layout).
+    CrossScript,
+    /// The token was only letter-reversed within its own script.
+    SameScript,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,13 +202,13 @@ struct Candidate {
     same_script: bool,
 }
 
-fn convert_token(token: &str, hint: Option<Direction>) -> (String, bool) {
+fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
     let info = classify(token);
     if info.script == Script::None || info.script == Script::Mixed {
-        return (token.to_string(), false);
+        return (token.to_string(), Conversion::None);
     }
     if info.all_upper || info.has_marks || has_inner_upper(token) || info.mapped < 2 {
-        return (token.to_string(), false);
+        return (token.to_string(), Conversion::None);
     }
 
     let source_score = match info.script {
@@ -204,7 +221,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, bool) {
     // This is what keeps ordinary English and Arabic sentences intact while
     // still allowing a line to contain errors in both directions.
     if source_score >= SOURCE_KEEP {
-        return (token.to_string(), false);
+        return (token.to_string(), Conversion::None);
     }
 
     let mut best = Candidate {
@@ -289,7 +306,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, bool) {
     }
 
     if best.text == token {
-        return (token.to_string(), false);
+        return (token.to_string(), Conversion::None);
     }
 
     let required_delta = if best.same_script {
@@ -304,9 +321,14 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, bool) {
     };
 
     if best.score >= required_score && best.score - source_score >= required_delta {
-        (best.text, true)
+        let conversion = if best.same_script {
+            Conversion::SameScript
+        } else {
+            Conversion::CrossScript
+        };
+        (best.text, conversion)
     } else {
-        (token.to_string(), false)
+        (token.to_string(), Conversion::None)
     }
 }
 
