@@ -173,6 +173,36 @@
       "name": "only arabic",
       "input": "مرحبا بالعالم",
       "expected": "مرحبا بالعالم"
+    },
+    {
+      "name": "wrong keyboard arabic",
+      "input": "lvpfh hguhgv",
+      "expected": "مرحبا العالم"
+    },
+    {
+      "name": "wrong keyboard english",
+      "input": "اثممخ صخقمي",
+      "expected": "hello world"
+    },
+    {
+      "name": "wrong keyboard egyptian chat",
+      "input": "h.d; hdi",
+      "expected": "ازيك ايه"
+    },
+    {
+      "name": "wrong keyboard bracket letters",
+      "input": "[]h",
+      "expected": "جدا"
+    },
+    {
+      "name": "wrong keyboard mixed line",
+      "input": "hello lvpfh",
+      "expected": "hello مرحبا"
+    },
+    {
+      "name": "wrong keyboard code untouched",
+      "input": "const x = 'lvpfh';",
+      "expected": "const x = 'lvpfh';"
     }
   ]
 }

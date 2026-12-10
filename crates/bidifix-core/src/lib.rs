@@ -7,8 +7,9 @@
 //!
 //! 1. in aggressive mode, reverse high-confidence visual-order Arabic runs;
 //! 2. normalize line endings, Unicode compatibility forms and stray bidi controls;
-//! 3. fix spacing around punctuation while protecting URLs, emails and code;
-//! 4. stabilize the paragraph direction for mixed text.
+//! 3. repair text typed with the wrong keyboard layout;
+//! 4. fix spacing around punctuation while protecting URLs, emails and code;
+//! 5. stabilize the paragraph direction for mixed text.
 //!
 //! Every stage is deterministic and idempotent. Callers can show the report to
 //! explain what changed.
@@ -16,10 +17,12 @@
 #![forbid(unsafe_code)]
 
 mod direction;
+mod layout;
 mod normalize;
 mod options;
 mod protect;
 mod report;
+mod script;
 mod spacing;
 mod visual;
 
@@ -66,6 +69,7 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
     };
 
     let mut text = normalize::normalize(&prepared, options, &mut report);
+    text = layout::repair(&text, options, &mut report);
     text = spacing::fix_spacing(&text, options, &mut report);
     text = direction::stabilize(&text, options, &mut report);
 

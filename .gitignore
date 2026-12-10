@@ -24,6 +24,7 @@ Thumbs.db
 !.env.example
 
 # Build outputs
+apps/playground/pkg/
 *.exe
 *.msi
 *.msix

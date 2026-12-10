@@ -1,0 +1,1161 @@
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+use crate::options::{FixOptions, Strictness};
+use crate::protect;
+use crate::report::{ChangeKind, FixReport};
+use crate::script::{fold_arabic, is_arabic_letter, is_arabic_mark, COMMON_ARABIC_WORDS};
+
+/// Stage 3: repair text typed with the wrong keyboard layout.
+///
+/// The two common mistakes are:
+///
+/// * Arabic was intended but the English layout was active, producing Latin
+///   gibberish such as `lvpfh` for `مرحبا`.
+/// * English was intended but the Arabic layout was active, producing Arabic
+///   gibberish such as `اثممخ` for `hello`.
+///
+/// A character substitution alone is not enough: many real English words would
+/// turn into Arabic letters. The pass therefore scores both sides of a
+/// candidate with small language models (common words, vowels, common letter
+/// pairs) and only rewrites a line when the evidence points one way. Words that
+/// already look correct in the source language are left alone, which keeps
+/// intentionally mixed text intact.
+pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) -> String {
+    if options.strictness == Strictness::Light || input.is_empty() {
+        return input.to_string();
+    }
+
+    let mask = protect::protected_mask(input);
+    let mut out = String::with_capacity(input.len());
+    let mut converted = 0usize;
+    let mut in_fence = false;
+    let mut line_start = 0usize;
+
+    for (index, line) in input.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+
+        let trimmed = line.trim_start();
+        let is_fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+        if is_fence {
+            in_fence = !in_fence;
+            out.push_str(line);
+            line_start += line.len() + 1;
+            continue;
+        }
+        if in_fence || is_indented_code(line) {
+            out.push_str(line);
+            line_start += line.len() + 1;
+            continue;
+        }
+
+        let line_end = line_start + line.len();
+        let line_mask = &mask[line_start..line_end];
+        let (fixed, count) = repair_line(line, line_mask);
+        converted += count;
+        out.push_str(&fixed);
+        line_start = line_end + 1;
+    }
+
+    report.add(ChangeKind::Layout, converted);
+    out
+}
+
+fn repair_line(line: &str, mask: &[bool]) -> (String, usize) {
+    if looks_like_code_line(line) {
+        return (line.to_string(), 0);
+    }
+
+    let direction = match detect_direction(line, mask) {
+        Some(direction) => direction,
+        None => return (line.to_string(), 0),
+    };
+
+    let mut out = String::with_capacity(line.len());
+    let mut last = 0usize;
+    let mut converted = 0usize;
+
+    for (start, end) in token_ranges(line) {
+        out.push_str(&line[last..start]);
+        let token = &line[start..end];
+        let protected = mask
+            .get(start..end)
+            .map(|slice| slice.iter().any(|flag| *flag))
+            .unwrap_or(true);
+
+        if protected {
+            out.push_str(token);
+        } else {
+            let (replacement, changed) = convert_token(token, direction);
+            if changed {
+                converted += 1;
+            }
+            out.push_str(&replacement);
+        }
+        last = end;
+    }
+    out.push_str(&line[last..]);
+
+    (out, converted)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    ToArabic,
+    ToLatin,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Script {
+    Latin,
+    Arabic,
+    Mixed,
+    None,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TokenInfo {
+    script: Script,
+    mapped: usize,
+    all_upper: bool,
+    has_marks: bool,
+}
+
+fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
+    let mut to_arabic = 0i32;
+    let mut to_latin = 0i32;
+
+    for (start, end) in token_ranges(line) {
+        if mask
+            .get(start..end)
+            .map(|slice| slice.iter().any(|flag| *flag))
+            .unwrap_or(true)
+        {
+            continue;
+        }
+
+        let token = &line[start..end];
+        let info = classify(token);
+        match info.script {
+            Script::Latin => {
+                // Requiring three mapped characters keeps short collisions such
+                // as `td` (Arabic `في`) from triggering a whole line.
+                if info.mapped < 3 || info.all_upper {
+                    continue;
+                }
+                let source = english_score(token);
+                if source >= SOURCE_CONFIDENT {
+                    continue;
+                }
+                let (candidate, target) = best_latin_to_arabic(token);
+                if target >= TARGET_CONFIDENT && candidate.as_str() != token {
+                    to_arabic += (target - source).max(40);
+                }
+            }
+            Script::Arabic => {
+                if info.mapped < 3 || info.has_marks {
+                    continue;
+                }
+                let source = arabic_score(token);
+                if source >= SOURCE_CONFIDENT {
+                    continue;
+                }
+                let (candidate, target) = best_arabic_to_latin(token);
+                if target >= TARGET_CONFIDENT && candidate.as_str() != token {
+                    to_latin += (target - source).max(40);
+                }
+            }
+            Script::Mixed | Script::None => {}
+        }
+    }
+
+    if to_arabic >= EVIDENCE_THRESHOLD && to_arabic >= to_latin + EVIDENCE_MARGIN {
+        Some(Direction::ToArabic)
+    } else if to_latin >= EVIDENCE_THRESHOLD && to_latin >= to_arabic + EVIDENCE_MARGIN {
+        Some(Direction::ToLatin)
+    } else {
+        None
+    }
+}
+
+fn convert_token(token: &str, direction: Direction) -> (String, bool) {
+    let info = classify(token);
+    match direction {
+        Direction::ToArabic => {
+            if info.script != Script::Latin || info.mapped < 2 || info.all_upper {
+                return (token.to_string(), false);
+            }
+            if english_score(token) >= SOURCE_CONFIDENT {
+                return (token.to_string(), false);
+            }
+            let (candidate, score) = best_latin_to_arabic(token);
+            if score >= CONVERT_CONFIDENT && candidate.as_str() != token && contains_arabic_letter(&candidate) {
+                (candidate, true)
+            } else {
+                (token.to_string(), false)
+            }
+        }
+        Direction::ToLatin => {
+            if info.script != Script::Arabic || info.mapped < 2 || info.has_marks {
+                return (token.to_string(), false);
+            }
+            if arabic_score(token) >= SOURCE_CONFIDENT {
+                return (token.to_string(), false);
+            }
+            let (candidate, score) = best_arabic_to_latin(token);
+            if score >= CONVERT_CONFIDENT && candidate.as_str() != token && contains_latin_letter(&candidate) {
+                (candidate, true)
+            } else {
+                (token.to_string(), false)
+            }
+        }
+    }
+}
+
+const SOURCE_CONFIDENT: i32 = 50;
+const TARGET_CONFIDENT: i32 = 50;
+const CONVERT_CONFIDENT: i32 = 35;
+const EVIDENCE_THRESHOLD: i32 = 60;
+const EVIDENCE_MARGIN: i32 = 40;
+
+fn is_indented_code(line: &str) -> bool {
+    line.starts_with("    ") || line.starts_with('\t')
+}
+
+/// Do not transliterate source-code-looking lines. A wrong-layout sentence can
+/// contain `=`, but a line with no Arabic letters and code punctuation is much
+/// more likely to be code or a formula than a broken Arabic message.
+fn looks_like_code_line(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if let Some(first) = trimmed.split_whitespace().next() {
+        if matches!(
+            first,
+            "const"
+                | "let"
+                | "var"
+                | "function"
+                | "class"
+                | "def"
+                | "fn"
+                | "import"
+                | "from"
+                | "return"
+                | "if"
+                | "for"
+                | "while"
+                | "package"
+                | "public"
+                | "private"
+                | "static"
+                | "void"
+                | "int"
+                | "use"
+                | "SELECT"
+                | "INSERT"
+                | "UPDATE"
+                | "DELETE"
+        ) {
+            return true;
+        }
+    }
+
+    let has_arabic = line.chars().any(is_arabic_letter);
+    !has_arabic
+        && (line.contains('=')
+            || line.contains('{')
+            || line.contains('}')
+            || line.contains("</")
+            || line.contains("/>"))
+}
+
+fn token_ranges(line: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start: Option<usize> = None;
+
+    for (index, ch) in line.char_indices() {
+        if is_token_char(ch) {
+            if start.is_none() {
+                start = Some(index);
+            }
+        } else if let Some(token_start) = start.take() {
+            ranges.push((token_start, index));
+        }
+    }
+
+    if let Some(token_start) = start {
+        ranges.push((token_start, line.len()));
+    }
+
+    ranges
+}
+
+fn is_token_char(ch: char) -> bool {
+    ch.is_ascii_alphabetic()
+        || is_arabic_letter(ch)
+        || is_arabic_mark(ch)
+        || matches!(ch, '[' | ']' | ';' | '\'' | '`' | ',' | '.' | '/')
+}
+
+fn classify(text: &str) -> TokenInfo {
+    let mut latin = 0usize;
+    let mut arabic = 0usize;
+    let mut mapped = 0usize;
+    let mut upper = 0usize;
+    let mut has_marks = false;
+
+    for ch in text.chars() {
+        if ch.is_ascii_alphabetic() {
+            latin += 1;
+            if ch.is_ascii_uppercase() {
+                upper += 1;
+            }
+            if arabic_for_latin(ch).is_some() {
+                mapped += 1;
+            }
+        } else if is_arabic_letter(ch) {
+            arabic += 1;
+            mapped += 1;
+        } else if is_arabic_mark(ch) || ch == '\u{0640}' {
+            has_marks = true;
+        } else if is_mapped_punctuation(ch) {
+            mapped += 1;
+        }
+    }
+
+    let script = if latin > 0 && arabic == 0 {
+        Script::Latin
+    } else if arabic > 0 && latin == 0 {
+        Script::Arabic
+    } else if latin == 0 && arabic == 0 {
+        Script::None
+    } else {
+        Script::Mixed
+    };
+
+    TokenInfo {
+        script,
+        mapped,
+        all_upper: latin > 0 && upper == latin,
+        has_marks,
+    }
+}
+
+fn contains_arabic_letter(text: &str) -> bool {
+    text.chars().any(is_arabic_letter)
+}
+
+fn contains_latin_letter(text: &str) -> bool {
+    text.chars().any(|ch| ch.is_ascii_alphabetic())
+}
+
+fn is_mapped_punctuation(ch: char) -> bool {
+    matches!(ch, '[' | ']' | ';' | '\'' | '`' | ',' | '.' | '/')
+}
+
+fn arabic_for_latin(ch: char) -> Option<&'static str> {
+    Some(match ch.to_ascii_lowercase() {
+        'q' => "ض",
+        'w' => "ص",
+        'e' => "ث",
+        'r' => "ق",
+        't' => "ف",
+        'y' => "غ",
+        'u' => "ع",
+        'i' => "ه",
+        'o' => "خ",
+        'p' => "ح",
+        '[' => "ج",
+        ']' => "د",
+        'a' => "ش",
+        's' => "س",
+        'd' => "ي",
+        'f' => "ب",
+        'g' => "ل",
+        'h' => "ا",
+        'j' => "ت",
+        'k' => "ن",
+        'l' => "م",
+        ';' => "ك",
+        '\'' => "ط",
+        'z' => "ئ",
+        'x' => "ء",
+        'c' => "ؤ",
+        'v' => "ر",
+        'b' => "لا",
+        'n' => "ى",
+        'm' => "ة",
+        ',' => "و",
+        '.' => "ز",
+        '/' => "ظ",
+        '`' => "ذ",
+        _ => return None,
+    })
+}
+
+fn latin_for_arabic(ch: char) -> Option<char> {
+    Some(match ch {
+        'ض' => 'q',
+        'ص' => 'w',
+        'ث' => 'e',
+        'ق' => 'r',
+        'ف' => 't',
+        'غ' => 'y',
+        'ع' => 'u',
+        'ه' => 'i',
+        'خ' => 'o',
+        'ح' => 'p',
+        'ج' => '[',
+        'د' => ']',
+        'ش' => 'a',
+        'س' => 's',
+        'ي' => 'd',
+        'ب' => 'f',
+        'ل' => 'g',
+        'ا' => 'h',
+        'ت' => 'j',
+        'ن' => 'k',
+        'م' => 'l',
+        'ك' => ';',
+        'ط' => '\'',
+        'ئ' => 'z',
+        'ء' => 'x',
+        'ؤ' => 'c',
+        'ر' => 'v',
+        'ى' => 'n',
+        'ة' => 'm',
+        'و' => ',',
+        'ز' => '.',
+        'ظ' => '/',
+        'ذ' => '`',
+        _ => return None,
+    })
+}
+
+fn map_latin_to_arabic(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match arabic_for_latin(ch) {
+            Some(mapped) => out.push_str(mapped),
+            None => out.push(ch),
+        }
+    }
+    out
+}
+
+fn map_arabic_to_latin(text: &str, ligature: bool) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0usize;
+
+    while index < chars.len() {
+        if ligature && index + 1 < chars.len() {
+            let pair = (chars[index], chars[index + 1]);
+            let latin = match pair {
+                ('ل', 'ا') => Some('b'),
+                ('ل', 'أ') => Some('G'),
+                ('ل', 'إ') => Some('T'),
+                ('ل', 'آ') => Some('B'),
+                _ => None,
+            };
+            if let Some(latin) = latin {
+                out.push(latin);
+                index += 2;
+                continue;
+            }
+        }
+
+        match latin_for_arabic(chars[index]) {
+            Some(latin) => out.push(latin),
+            None => out.push(chars[index]),
+        }
+        index += 1;
+    }
+
+    out
+}
+
+fn best_latin_to_arabic(text: &str) -> (String, i32) {
+    let mut best = map_latin_to_arabic(text);
+    let mut best_score = arabic_score(&best);
+
+    for variant in latin_variants(text) {
+        let score = arabic_score(&variant);
+        if score > best_score {
+            best = variant;
+            best_score = score;
+        }
+    }
+
+    (best, best_score)
+}
+
+fn best_arabic_to_latin(text: &str) -> (String, i32) {
+    let mut best = map_arabic_to_latin(text, true);
+    let mut best_score = english_score(&best);
+
+    for variant in arabic_variants(text) {
+        let score = english_score(&variant);
+        if score > best_score {
+            best = variant;
+            best_score = score;
+        }
+    }
+
+    (best, best_score)
+}
+
+fn latin_variants(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() < 2 {
+        return Vec::new();
+    }
+
+    let lead = chars[0];
+    let trail = chars[chars.len() - 1];
+    let lead_is_punctuation = is_mapped_punctuation(lead);
+    let trail_is_punctuation = is_mapped_punctuation(trail);
+    let mut variants = Vec::with_capacity(3);
+
+    if lead_is_punctuation {
+        let core: String = chars[1..].iter().collect();
+        variants.push(format!("{lead}{}", map_latin_to_arabic(&core)));
+    }
+    if trail_is_punctuation {
+        let core: String = chars[..chars.len() - 1].iter().collect();
+        variants.push(format!("{}{trail}", map_latin_to_arabic(&core)));
+    }
+    if lead_is_punctuation && trail_is_punctuation && chars.len() > 2 {
+        let core: String = chars[1..chars.len() - 1].iter().collect();
+        variants.push(format!("{lead}{}{trail}", map_latin_to_arabic(&core)));
+    }
+
+    variants
+}
+
+fn arabic_variants(text: &str) -> Vec<String> {
+    if !text.contains('لا') && !text.contains("لأ") && !text.contains("لإ") && !text.contains("لآ") {
+        return Vec::new();
+    }
+    vec![map_arabic_to_latin(text, false)]
+}
+
+fn has_latin_vowel(ch: char) -> bool {
+    matches!(ch, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')
+}
+
+fn english_score(text: &str) -> i32 {
+    let lower: String = text
+        .chars()
+        .filter(|ch| ch.is_ascii_alphabetic() || *ch == '\'')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if lower.is_empty() {
+        return 0;
+    }
+
+    let letters: Vec<char> = lower
+        .chars()
+        .filter(|ch| ch.is_ascii_alphabetic())
+        .collect();
+    if letters.is_empty() {
+        return 0;
+    }
+
+    let mut score = 0i32;
+    if EN_WORDS.contains(lower.as_str()) {
+        score += 100;
+    }
+    if lower.contains('\'') {
+        let flat: String = lower.chars().filter(|ch| *ch != '\'').collect();
+        if EN_WORDS.contains(flat.as_str()) {
+            score += 80;
+        }
+    }
+
+    let len = letters.len();
+    if len >= 3 {
+        let vowels = letters.iter().filter(|ch| has_latin_vowel(**ch)).count();
+        if vowels == 0 {
+            score -= 25;
+        } else {
+            score += 10 + (vowels.min(3) as i32) * 5;
+        }
+        if vowels * 3 < len {
+            score -= 10;
+        }
+        for pair in letters.windows(2) {
+            if is_en_bigram(pair[0], pair[1]) {
+                score += 4;
+            }
+        }
+        if lower.ends_with("ing")
+            || lower.ends_with("tion")
+            || lower.ends_with("ed")
+            || lower.ends_with("ly")
+            || lower.ends_with("er")
+            || lower.ends_with("est")
+        {
+            score += 6;
+        }
+    }
+
+    if has_triple_repeat(&letters) {
+        score -= 10;
+    }
+
+    score
+}
+
+fn arabic_score(text: &str) -> i32 {
+    let letters: String = text.chars().filter(|ch| is_arabic_letter(*ch)).collect();
+    if letters.is_empty() {
+        return 0;
+    }
+
+    let folded = fold_arabic(&letters);
+    if folded.is_empty() {
+        return 0;
+    }
+    if COMMON_ARABIC_WORDS.contains(folded.as_str()) {
+        return 100;
+    }
+
+    let chars: Vec<char> = folded.chars().collect();
+    let len = chars.len();
+    let mut score = 0i32;
+
+    if folded.starts_with("ال") && len >= 4 {
+        score += 25;
+    }
+    if folded.ends_with('ه')
+        || folded.ends_with("ون")
+        || folded.ends_with("ين")
+        || folded.ends_with("ات")
+        || folded.ends_with("ها")
+        || folded.ends_with("هم")
+        || folded.ends_with("نا")
+    {
+        score += 8;
+    }
+
+    let longs = chars
+        .iter()
+        .filter(|ch| matches!(ch, 'ا' | 'و' | 'ي'))
+        .count();
+    if longs == 0 && len >= 3 {
+        score -= 15;
+    } else {
+        score += (longs.min(3) as i32) * 3;
+    }
+
+    for pair in chars.windows(2) {
+        if is_ar_bigram(pair[0], pair[1]) {
+            score += 3;
+        }
+    }
+
+    if let Some(first) = chars.first() {
+        if matches!(*first, 'ث' | 'ذ' | 'ظ' | 'ض') && len >= 3 {
+            score -= 5;
+        }
+    }
+
+    if has_triple_repeat(&chars) {
+        score -= 10;
+    }
+
+    score
+}
+
+fn has_triple_repeat(chars: &[char]) -> bool {
+    chars
+        .windows(3)
+        .any(|window| window[0] == window[1] && window[1] == window[2])
+}
+
+fn is_en_bigram(a: char, b: char) -> bool {
+    matches!(
+        (a, b),
+        ('t', 'h')
+            | ('h', 'e')
+            | ('i', 'n')
+            | ('e', 'r')
+            | ('a', 'n')
+            | ('r', 'e')
+            | ('o', 'n')
+            | ('a', 't')
+            | ('e', 'n')
+            | ('n', 'd')
+            | ('t', 'i')
+            | ('e', 's')
+            | ('o', 'r')
+            | ('t', 'e')
+            | ('o', 'f')
+            | ('e', 'd')
+            | ('i', 's')
+            | ('i', 't')
+            | ('a', 'l')
+            | ('a', 'r')
+            | ('s', 't')
+            | ('t', 'o')
+            | ('n', 't')
+            | ('n', 'g')
+            | ('s', 'e')
+            | ('h', 'a')
+            | ('a', 's')
+            | ('o', 'u')
+            | ('i', 'o')
+            | ('l', 'e')
+            | ('v', 'e')
+            | ('c', 'o')
+            | ('m', 'e')
+            | ('d', 'e')
+            | ('h', 'i')
+            | ('r', 'i')
+            | ('r', 'o')
+            | ('i', 'c')
+            | ('n', 'e')
+            | ('e', 'a')
+            | ('r', 'a')
+            | ('c', 'e')
+            | ('l', 'i')
+            | ('c', 'h')
+            | ('l', 'l')
+            | ('b', 'e')
+            | ('m', 'a')
+            | ('s', 'i')
+            | ('o', 'm')
+            | ('u', 'r')
+            | ('f', 'o')
+            | ('w', 'o')
+            | ('l', 'd')
+            | ('p', 'l')
+            | ('p', 'r')
+            | ('p', 'o')
+            | ('s', 'o')
+            | ('f', 't')
+            | ('t', 'r')
+            | ('a', 'c')
+            | ('e', 'x')
+            | ('a', 'm')
+            | ('i', 'l')
+            | ('f', 'i')
+            | ('d', 'i')
+            | ('g', 'h')
+    )
+}
+
+fn is_ar_bigram(a: char, b: char) -> bool {
+    matches!(
+        (a, b),
+        ('ا', 'ل')
+            | ('ل', 'ا')
+            | ('م', 'ن')
+            | ('ف', 'ي')
+            | ('ا', 'ن')
+            | ('و', 'ن')
+            | ('ا', 'ت')
+            | ('ي', 'ه')
+            | ('ه', 'ا')
+            | ('ه', 'م')
+            | ('ك', 'م')
+            | ('ن', 'ا')
+            | ('ب', 'ي')
+            | ('م', 'ي')
+            | ('ر', 'ي')
+            | ('س', 'ي')
+            | ('ت', 'ي')
+            | ('ن', 'ي')
+            | ('ل', 'ي')
+            | ('د', 'ي')
+            | ('ق', 'ي')
+            | ('ك', 'ي')
+            | ('ج', 'ي')
+            | ('ح', 'ي')
+            | ('خ', 'ي')
+            | ('ش', 'ي')
+            | ('ص', 'ي')
+            | ('ض', 'ي')
+            | ('ط', 'ي')
+            | ('ع', 'ي')
+            | ('غ', 'ي')
+            | ('ي', 'ن')
+            | ('ر', 'ا')
+            | ('ر', 'ح')
+            | ('ح', 'ب')
+            | ('ب', 'ا')
+            | ('ي', 'ا')
+            | ('ه', 'و')
+            | ('ه', 'ي')
+            | ('م', 'ا')
+            | ('م', 'ع')
+            | ('ع', 'ل')
+            | ('ق', 'د')
+            | ('ك', 'ل')
+            | ('ك', 'ن')
+            | ('ن', 'ت')
+            | ('س', 'ت')
+            | ('س', 'ا')
+            | ('س', 'ل')
+            | ('ش', 'ا')
+            | ('ي', 'د')
+            | ('ي', 'ك')
+            | ('ي', 'م')
+            | ('ي', 'و')
+            | ('و', 'ا')
+            | ('ا', 'ي')
+            | ('ا', 'و')
+            | ('ت', 'م')
+            | ('م', 'ش')
+            | ('ع', 'م')
+            | ('م', 'ر')
+            | ('م', 'ح')
+            | ('ح', 'م')
+    )
+}
+
+static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    const WORDS: &[&str] = &[
+        "a",
+        "about",
+        "above",
+        "after",
+        "again",
+        "against",
+        "all",
+        "also",
+        "am",
+        "an",
+        "and",
+        "any",
+        "api",
+        "app",
+        "are",
+        "as",
+        "ask",
+        "at",
+        "attention",
+        "back",
+        "bad",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "below",
+        "best",
+        "better",
+        "between",
+        "both",
+        "browser",
+        "build",
+        "but",
+        "by",
+        "can",
+        "change",
+        "chat",
+        "cli",
+        "click",
+        "clipboard",
+        "close",
+        "cloudflare",
+        "code",
+        "copy",
+        "could",
+        "css",
+        "data",
+        "day",
+        "deep",
+        "demo",
+        "did",
+        "do",
+        "does",
+        "done",
+        "down",
+        "download",
+        "each",
+        "edition",
+        "engine",
+        "english",
+        "error",
+        "even",
+        "every",
+        "example",
+        "fast",
+        "few",
+        "file",
+        "find",
+        "first",
+        "fix",
+        "for",
+        "found",
+        "free",
+        "from",
+        "get",
+        "git",
+        "github",
+        "give",
+        "go",
+        "good",
+        "got",
+        "gpt",
+        "great",
+        "had",
+        "has",
+        "have",
+        "he",
+        "hello",
+        "help",
+        "her",
+        "here",
+        "hey",
+        "hi",
+        "him",
+        "his",
+        "home",
+        "how",
+        "html",
+        "http",
+        "https",
+        "i",
+        "if",
+        "in",
+        "install",
+        "into",
+        "is",
+        "it",
+        "its",
+        "javascript",
+        "js",
+        "json",
+        "just",
+        "keyboard",
+        "know",
+        "language",
+        "last",
+        "layout",
+        "learn",
+        "left",
+        "less",
+        "let",
+        "letter",
+        "light",
+        "like",
+        "line",
+        "linux",
+        "llm",
+        "look",
+        "love",
+        "made",
+        "make",
+        "many",
+        "may",
+        "me",
+        "might",
+        "mixed",
+        "model",
+        "more",
+        "most",
+        "much",
+        "must",
+        "my",
+        "name",
+        "need",
+        "new",
+        "next",
+        "nice",
+        "no",
+        "node",
+        "not",
+        "now",
+        "npm",
+        "number",
+        "of",
+        "offline",
+        "ok",
+        "okay",
+        "old",
+        "on",
+        "once",
+        "one",
+        "only",
+        "open",
+        "or",
+        "other",
+        "our",
+        "out",
+        "over",
+        "own",
+        "page",
+        "paragraph",
+        "paste",
+        "pdf",
+        "please",
+        "press",
+        "prompt",
+        "punctuation",
+        "python",
+        "react",
+        "read",
+        "ready",
+        "release",
+        "remove",
+        "report",
+        "result",
+        "right",
+        "run",
+        "rust",
+        "said",
+        "same",
+        "say",
+        "see",
+        "select",
+        "sentence",
+        "set",
+        "settings",
+        "she",
+        "shortcut",
+        "should",
+        "show",
+        "so",
+        "softmax",
+        "some",
+        "sorry",
+        "source",
+        "space",
+        "sql",
+        "start",
+        "stop",
+        "such",
+        "sure",
+        "switch",
+        "take",
+        "tell",
+        "test",
+        "text",
+        "than",
+        "thank",
+        "thanks",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "thing",
+        "think",
+        "this",
+        "those",
+        "time",
+        "to",
+        "today",
+        "token",
+        "tool",
+        "tray",
+        "transformer",
+        "try",
+        "ts",
+        "type",
+        "under",
+        "unicode",
+        "update",
+        "up",
+        "url",
+        "us",
+        "use",
+        "used",
+        "user",
+        "using",
+        "vscode",
+        "want",
+        "was",
+        "wasm",
+        "way",
+        "we",
+        "website",
+        "well",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "why",
+        "will",
+        "windows",
+        "with",
+        "without",
+        "word",
+        "work",
+        "world",
+        "would",
+        "write",
+        "xml",
+        "yaml",
+        "yes",
+        "you",
+        "your",
+    ];
+    WORDS.iter().copied().collect()
+});
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fix;
+
+    fn run(input: &str) -> String {
+        fix(input, &FixOptions::default())
+            .expect("fix succeeds")
+            .text
+    }
+
+    #[test]
+    fn repairs_arabic_typed_on_an_english_layout() {
+        assert_eq!(run("lvpfh hguhgv"), "مرحبا العالم");
+        assert_eq!(run("hkh fpf;"), "انا بحبك");
+        assert_eq!(run("h.d;"), "ازيك");
+    }
+
+    #[test]
+    fn repairs_english_typed_on_an_arabic_layout() {
+        assert_eq!(run("اثممخ صخقمي"), "hello world");
+    }
+
+    #[test]
+    fn handles_letters_on_bracket_keys() {
+        assert_eq!(run("[]h"), "جدا");
+    }
+
+    #[test]
+    fn leaves_intentional_english_and_arabic_alone() {
+        assert_eq!(run("hello world"), "hello world");
+        assert_eq!(run("مرحبا بالعالم"), "مرحبا بالعالم");
+    }
+
+    #[test]
+    fn repairs_only_the_gibberish_part_of_a_mixed_line() {
+        assert_eq!(run("hello lvpfh"), "hello مرحبا");
+    }
+
+    #[test]
+    fn leaves_code_urls_and_emails_alone() {
+        assert_eq!(run("const x = 'lvpfh';"), "const x = 'lvpfh';");
+        assert_eq!(
+            run("https://example.com/lvpfh"),
+            "https://example.com/lvpfh"
+        );
+        assert_eq!(run("test@example.com"), "test@example.com");
+    }
+
+    #[test]
+    fn layout_repair_is_idempotent() {
+        let once = run("lvpfh hguhgv");
+        assert_eq!(run(&once), once);
+    }
+}

@@ -29,6 +29,9 @@ const I18N = {
     exampleCode: "Code",
     exampleMixed: "Mixed",
     exampleVisual: "Visual order",
+    exampleLayoutAr: "AR on EN",
+    exampleLayoutEn: "EN on AR",
+    exampleAi: "AI answer",
     inputPlaceholder: "مرحبا  ,العالم",
     outputPlaceholder: "The fixed text appears here",
     inputAria: "Text to fix",
@@ -36,8 +39,8 @@ const I18N = {
     howKicker: "Under the hood",
     howTitle: "Rules, not models.",
     howLede: "Every change is deterministic. The engine explains which stage touched the text, so you can trust the result or undo it.",
-    card1Title: "Normalize",
-    card1Body: "Clean invisible bidi controls, unify Unicode forms and repair broken spacing around punctuation.",
+    card1Title: "Repair",
+    card1Body: "Clean invisible bidi controls, unify Unicode forms, repair broken spacing and convert text typed with the wrong keyboard layout.",
     card2Title: "Protect",
     card2Body: "URLs, emails, file names, Windows paths and code spans are never rewritten by the spacing rules.",
     card3Title: "Stabilize",
@@ -55,6 +58,7 @@ const I18N = {
     changeControls: "Invisible controls removed",
     changeWhitespace: "Spacing cleaned",
     changePunctuation: "Punctuation fixed",
+    changeLayout: "Keyboard layout fixed",
     changeDirection: "Direction mark added",
     changeVisual: "Visual order repaired",
     changeUnknown: "Text changed",
@@ -89,6 +93,9 @@ const I18N = {
     exampleCode: "كود",
     exampleMixed: "مختلط",
     exampleVisual: "ترتيب بصري",
+    exampleLayoutAr: "عربي على إنجليزي",
+    exampleLayoutEn: "إنجليزي على عربي",
+    exampleAi: "إجابة AI",
     inputPlaceholder: "مرحبا  ,العالم",
     outputPlaceholder: "النتيجة تظهر هنا",
     inputAria: "النص المطلوب تصليحه",
@@ -96,8 +103,8 @@ const I18N = {
     howKicker: "تحت الغطاء",
     howTitle: "قواعد، مش نماذج.",
     howLede: "كل تغيير محسوب ومتكرر بنفس النتيجة. المحرك يقولك أنهي مرحلة عدّلت النص، فتقدر تثق في النتيجة أو تتراجع.",
-    card1Title: "تطبيع",
-    card1Body: "إزالة علامات الاتجاه الخفية، توحيد أشكال Unicode، وإصلاح المسافات المكسورة حول علامات الترقيم.",
+    card1Title: "تصليح",
+    card1Body: "إزالة علامات الاتجاه الخفية، توحيد أشكال Unicode، إصلاح المسافات، وتحويل النص المكتوب بلغة كيبورد غلط.",
     card2Title: "حماية",
     card2Body: "الروابط والإيميلات وأسماء الملفات ومسارات Windows وأكواد البرمجة لا تلمسها قواعد المسافات.",
     card3Title: "تثبيت الاتجاه",
@@ -115,6 +122,7 @@ const I18N = {
     changeControls: "إزالة علامات خفية",
     changeWhitespace: "تنظيف المسافات",
     changePunctuation: "تصليح علامات الترقيم",
+    changeLayout: "تم تصليح لغة الكيبورد",
     changeDirection: "إضافة علامة اتجاه",
     changeVisual: "تصليح الترتيب البصري",
     changeUnknown: "تم تغيير النص",
@@ -141,6 +149,21 @@ const EXAMPLES = {
   visual: {
     text: "ملاعلاب ابحرم",
     strictness: "aggressive",
+  },
+  layoutAr: {
+    text: "lvpfh hguhgv",
+    strictness: "normal",
+  },
+  layoutEn: {
+    text: "اثممخ صخقمي",
+    strictness: "normal",
+  },
+  ai: {
+    text:
+      "هذا شرح مبسط لآلية الانتباه (attention) في نموذج Transformer.\n" +
+      "الفكرة أن كل كلمة تحصل على وزن importance مختلف حسب علاقتها بالكلمات الأخرى.\n" +
+      "المعادلة: Attention(Q, K, V) = softmax(QK^T / √d) V",
+    strictness: "normal",
   },
 };
 
@@ -185,6 +208,7 @@ function applyLanguage(lang) {
   state.lang = lang === "ar" ? "ar" : "en";
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+  document.title = state.lang === "ar" ? "BidiFix — تجربة مباشرة" : "BidiFix — live demo";
 
   for (const node of document.querySelectorAll("[data-i18n]")) {
     const key = node.dataset.i18n;

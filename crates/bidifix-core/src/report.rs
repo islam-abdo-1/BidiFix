@@ -12,6 +12,8 @@ pub enum ChangeKind {
     Whitespace,
     /// Spacing around punctuation was repaired.
     Punctuation,
+    /// Text typed with the wrong keyboard layout was transliterated back.
+    Layout,
     /// A leading LRM/RLM was inserted to stabilize a mixed paragraph.
     DirectionMark,
     /// A high-confidence visual-order Arabic run was reversed.

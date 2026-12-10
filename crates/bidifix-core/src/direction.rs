@@ -1,29 +1,39 @@
 use crate::options::{BaseDirection, FixOptions, Strictness};
+use crate::protect;
 use crate::report::{ChangeKind, FixReport};
 use unicode_bidi::{bidi_class, BidiClass};
 
 const LRM: char = '\u{200E}';
 const RLM: char = '\u{200F}';
 
-/// Stage 4: give each mixed paragraph a stable base direction.
+/// Stage 5: give each mixed paragraph a stable base direction.
 ///
 /// A pasted paragraph can land in an app with the wrong base direction. When the
 /// first strong character and the dominant direction of a line disagree, a single
 /// invisible LRM/RLM at the start tells the renderer what to do. Pure lines and
 /// code blocks are left alone. Light mode skips this stage entirely.
+///
+/// URLs, emails and code spans are ignored when counting, so a long link does
+/// not make an Arabic paragraph look like an English one.
 pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixReport) -> String {
     if options.strictness == Strictness::Light {
         return input.to_string();
     }
 
+    let mask = protect::protected_mask(input);
     let mut out = String::with_capacity(input.len() + 8);
     let mut marks = 0usize;
     let mut in_fence = false;
+    let mut line_start = 0usize;
 
     for (index, line) in input.split('\n').enumerate() {
         if index > 0 {
             out.push('\n');
         }
+
+        let line_end = line_start + line.len();
+        let line_mask = &mask[line_start..line_end];
+        line_start = line_end + 1;
 
         let trimmed = line.trim_start();
         let is_fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
@@ -37,7 +47,7 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
             continue;
         }
 
-        if let Some(mark) = line_mark(line, options) {
+        if let Some(mark) = line_mark(line, line_mask, options) {
             out.push(mark);
             marks += 1;
         }
@@ -48,12 +58,16 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
     out
 }
 
-fn line_mark(line: &str, options: &FixOptions) -> Option<char> {
+fn line_mark(line: &str, mask: &[bool], options: &FixOptions) -> Option<char> {
     let mut rtl = 0usize;
     let mut ltr = 0usize;
     let mut first_rtl: Option<bool> = None;
 
-    for ch in line.chars() {
+    for (index, ch) in line.char_indices() {
+        if mask.get(index).copied().unwrap_or(false) {
+            continue;
+        }
+
         match bidi_class(ch) {
             BidiClass::R | BidiClass::AL => {
                 rtl += 1;
