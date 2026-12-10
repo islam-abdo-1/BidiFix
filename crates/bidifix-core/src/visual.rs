@@ -164,7 +164,6 @@ fn corrected_span(span: &str) -> Option<String> {
 /// common word scores 10 and one known two-word phrase scores 45, so 25
 /// demands at least a phrase-level match or several known words.
 const MIN_REVERSE_SCORE: i32 = 25;
-}
 
 fn score_sequence<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
     let folded: Vec<String> = words
