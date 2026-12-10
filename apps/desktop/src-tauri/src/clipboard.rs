@@ -13,9 +13,17 @@ use windows_sys::Win32::System::DataExchange::{
     GetClipboardSequenceNumber, OpenClipboard, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
-    GlobalAlloc, GlobalFree, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+// `GlobalFree` is missing from the windows-sys 0.59 bindings, so declare the
+// kernel32 entry point directly. It is only called on handles we allocated
+// ourselves and only when ownership did not transfer to the clipboard.
+#[link(name = "kernel32")]
+extern "system" {
+    fn GlobalFree(hmem: HANDLE) -> HANDLE;
+}
 
 const MAX_FORMAT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TOTAL_BYTES: usize = 192 * 1024 * 1024;
@@ -124,7 +132,7 @@ pub fn restore(snapshot: &Snapshot) -> bool {
 /// Read plain text from the clipboard, if any.
 pub fn read_text() -> Option<String> {
     with_clipboard(|| {
-        let handle = unsafe { GetClipboardData(CF_UNICODETEXT) };
+        let handle = unsafe { GetClipboardData(CF_UNICODETEXT as u32) };
         if handle.is_null() {
             return None;
         }
@@ -179,7 +187,7 @@ pub fn write_text(text: &str) -> bool {
         }
         let _ = unsafe { GlobalUnlock(handle) };
 
-        if unsafe { SetClipboardData(CF_UNICODETEXT, handle) }.is_null() {
+        if unsafe { SetClipboardData(CF_UNICODETEXT as u32, handle) }.is_null() {
             let _ = unsafe { GlobalFree(handle) };
             return false;
         }
