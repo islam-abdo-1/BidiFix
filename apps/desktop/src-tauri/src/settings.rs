@@ -1,0 +1,186 @@
+//! Persisted preferences for the desktop app.
+
+use std::fs;
+use std::path::PathBuf;
+
+use bidifix_core::{BaseDirection, FixOptions, Strictness, MAX_INPUT_CHARS};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::hotkey;
+
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+F";
+pub const DEFAULT_FALLBACK_SHORTCUT: &str = "Ctrl+Alt+Shift+F";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Ar,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub shortcut: String,
+    pub fallback_shortcut: String,
+    pub strictness: Strictness,
+    pub base_direction: BaseDirection,
+    pub autostart: bool,
+    pub notifications: bool,
+    pub language: Language,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            shortcut: DEFAULT_SHORTCUT.to_string(),
+            fallback_shortcut: DEFAULT_FALLBACK_SHORTCUT.to_string(),
+            strictness: Strictness::Normal,
+            base_direction: BaseDirection::Auto,
+            autostart: false,
+            notifications: true,
+            language: Language::En,
+        }
+    }
+}
+
+/// A non-fatal problem the UI should explain. `code` is stable and localized
+/// in the frontend; `detail` is engine or Windows text.
+#[derive(Debug, Clone, Serialize)]
+pub struct Warning {
+    pub code: String,
+    pub detail: String,
+}
+
+impl Warning {
+    pub fn new(code: &str, detail: &str) -> Self {
+        Self {
+            code: code.to_string(),
+            detail: detail.to_string(),
+        }
+    }
+}
+
+pub struct Loaded {
+    pub settings: Settings,
+    pub warnings: Vec<Warning>,
+    pub first_run: bool,
+}
+
+pub fn load(app: &AppHandle) -> Loaded {
+    let mut warnings = Vec::new();
+    let Some(file) = path(app) else {
+        warnings.push(Warning::new("config-path", ""));
+        return Loaded {
+            settings: Settings::default(),
+            warnings,
+            first_run: true,
+        };
+    };
+
+    let first_run = !file.exists();
+    let mut settings = if first_run {
+        Settings::default()
+    } else {
+        match fs::read_to_string(&file)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Settings>(&raw).ok())
+        {
+            Some(saved) => saved,
+            None => {
+                warnings.push(Warning::new("settings-corrupt", ""));
+                Settings::default()
+            }
+        }
+    };
+
+    normalize(&mut settings, &mut warnings);
+    Loaded {
+        settings,
+        warnings,
+        first_run,
+    }
+}
+
+/// Repair hand-edited or outdated settings in place.
+///
+/// The apps intentionally do not expose strictness or paragraph direction:
+/// the full fix (`Normal` + auto direction) is always used. Older settings
+/// files may still carry those fields, so they are pinned here.
+pub fn normalize(settings: &mut Settings, warnings: &mut Vec<Warning>) {
+    settings.strictness = Strictness::Normal;
+    settings.base_direction = BaseDirection::Auto;
+    match hotkey::parse(&settings.shortcut) {
+        Ok(parsed) => settings.shortcut = parsed.text,
+        Err(err) => {
+            settings.shortcut = DEFAULT_SHORTCUT.to_string();
+            warnings.push(Warning::new("shortcut-invalid", &err));
+        }
+    }
+
+    match hotkey::parse(&settings.fallback_shortcut) {
+        Ok(parsed) => settings.fallback_shortcut = parsed.text,
+        Err(err) => {
+            settings.fallback_shortcut = DEFAULT_FALLBACK_SHORTCUT.to_string();
+            warnings.push(Warning::new("shortcut-invalid", &err));
+        }
+    }
+
+    if settings.shortcut == settings.fallback_shortcut {
+        settings.fallback_shortcut = DEFAULT_FALLBACK_SHORTCUT.to_string();
+        if settings.shortcut == settings.fallback_shortcut {
+            settings.shortcut = DEFAULT_SHORTCUT.to_string();
+        }
+    }
+}
+
+pub fn fix_options(settings: &Settings) -> FixOptions {
+    FixOptions {
+        strictness: settings.strictness,
+        base_direction: settings.base_direction,
+        max_chars: MAX_INPUT_CHARS,
+    }
+}
+
+pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let file = path(app).ok_or_else(|| "No settings folder is available.".to_string())?;
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(settings).map_err(|err| err.to_string())?;
+    fs::write(&file, json).map_err(|err| err.to_string())
+}
+
+/// Make the Windows autostart entry match the saved preference.
+pub fn apply_autostart(app: &AppHandle, settings: &Settings) -> Vec<Warning> {
+    let manager = app.autolaunch();
+    let enabled = match manager.is_enabled() {
+        Ok(enabled) => enabled,
+        Err(err) => return vec![Warning::new("autostart-failed", &err.to_string())],
+    };
+
+    if enabled == settings.autostart {
+        return Vec::new();
+    }
+
+    let result = if settings.autostart {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+
+    match result {
+        Ok(()) => Vec::new(),
+        Err(err) => vec![Warning::new("autostart-failed", &err.to_string())],
+    }
+}
+
+fn path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("settings.json"))
+}

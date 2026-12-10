@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BidiFix — Fix text</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="window">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="bg-word" aria-hidden="true">BIDIFIX</div>
+
+    <header class="topbar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <img src="logo.png" alt="">
+        <span>BidiFix</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" id="hide" data-i18n-aria="close">
+          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="scroll">
+      <section class="hero fixer-hero">
+        <p class="eyebrow" data-i18n="fixerEyebrow"></p>
+        <h1 class="grad" data-i18n="fixerTitle"></h1>
+        <p class="lede" data-i18n="fixerLede"></p>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head">
+          <span data-i18n="before"></span>
+          <span class="count"><span id="count">0</span> <span data-i18n="chars"></span></span>
+        </div>
+        <textarea id="input" dir="auto" spellcheck="false" data-i18n-aria="textToFix"></textarea>
+      </section>
+
+      <div class="fixer-actions">
+        <div class="action-group">
+          <button type="button" class="btn primary" id="fix">
+            <span id="fixLabel" data-i18n="fix"></span>
+          </button>
+          <button type="button" class="btn ghost small" id="paste" data-i18n="paste"></button>
+          <button type="button" class="btn ghost small" id="clear" data-i18n="clear"></button>
+        </div>
+        <span class="status" id="fixerStatus" role="status" aria-live="polite"></span>
+      </div>
+
+      <section class="pane">
+        <div class="pane-head">
+          <span data-i18n="after"></span>
+          <span class="count" id="reportLabel" hidden data-i18n="report"></span>
+        </div>
+        <textarea id="output" dir="auto" readonly data-i18n-aria="fixedText"></textarea>
+        <div class="chips" id="changes"></div>
+      </section>
+
+      <div class="fixer-actions">
+        <p class="fixer-note" id="strictNote"></p>
+        <button type="button" class="btn primary small" id="copy" disabled data-i18n="copy"></button>
+      </div>
+
+      <p class="fixer-note" data-i18n="fixerHint"></p>
+    </main>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="fixer.js"></script>
+</body>
+</html>

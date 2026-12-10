@@ -1,0 +1,31 @@
+:root {
+  /* BidiFix design tokens. Reuse these in the website, tray window and settings. */
+  --bf-black: #000000;
+  --bf-near-black: #050608;
+  --bf-white: #f4f7fb;
+  --bf-muted: #8b93a1;
+  --bf-muted-strong: #b8c0cd;
+
+  --bf-glass: rgba(255, 255, 255, 0.045);
+  --bf-glass-strong: rgba(255, 255, 255, 0.075);
+  --bf-line: rgba(255, 255, 255, 0.13);
+  --bf-line-soft: rgba(255, 255, 255, 0.08);
+
+  --bf-blue: #2f7bff;
+  --bf-blue-deep: #123b9e;
+  --bf-cyan: #38d6ff;
+  --bf-navy: #071633;
+  --bf-glow: rgba(47, 123, 255, 0.28);
+
+  --bf-radius-xl: 28px;
+  --bf-radius-lg: 20px;
+  --bf-radius-md: 14px;
+  --bf-radius-pill: 999px;
+
+  --bf-font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --bf-font-ar: "Segoe UI", "Tahoma", "Arial", sans-serif;
+  --bf-mono: "Cascadia Code", "Consolas", "SFMono-Regular", monospace;
+
+  --bf-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  --bf-focus: 0 0 0 3px rgba(56, 214, 255, 0.55);
+}

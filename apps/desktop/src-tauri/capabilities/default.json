@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core permissions for the BidiFix settings and text windows.",
+  "windows": ["settings", "fixer"],
+  "permissions": [
+    "core:default",
+    "core:event:allow-listen"
+  ]
+}

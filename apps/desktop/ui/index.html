@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BidiFix</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="window">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="bg-word" aria-hidden="true">BIDIFIX</div>
+
+    <header class="topbar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <img src="logo.png" alt="">
+        <span>BidiFix</span>
+        <span class="chip" id="version">v0.1.0</span>
+      </div>
+      <div class="top-actions">
+        <div class="lang-switch" role="group" data-i18n-aria="language">
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="ar">ع</button>
+        </div>
+        <button type="button" class="icon-btn" id="hide" data-i18n-aria="close">
+          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="scroll">
+      <section class="hero">
+        <p class="eyebrow" data-i18n="eyebrow"></p>
+        <h1>
+          <span data-i18n="heroA"></span><br>
+          <span class="grad" data-i18n="heroB"></span>
+        </h1>
+        <p class="lede" data-i18n="lede"></p>
+        <div class="actions">
+          <button type="button" class="btn primary" id="fixNow">
+            <span data-i18n="fixNow"></span>
+            <kbd id="fixKbd">Ctrl+Alt+F</kbd>
+          </button>
+          <button type="button" class="btn ghost" id="openFixer" data-i18n="openFixer"></button>
+        </div>
+        <p class="hint" data-i18n="hint"></p>
+      </section>
+
+      <div class="warning" id="warnings" hidden>
+        <strong data-i18n="attention"></strong>
+        <ul id="warningList"></ul>
+      </div>
+
+      <section class="card" aria-labelledby="settingsTitle">
+        <div class="card-head">
+          <h2 id="settingsTitle" data-i18n="settingsTitle"></h2>
+          <span class="dirty" id="dirty" hidden data-i18n="unsaved"></span>
+        </div>
+
+        <div class="rows">
+          <div class="row">
+            <div class="row-text">
+              <span class="label" id="shortcutLabel" data-i18n="shortcut"></span>
+              <span class="sub" data-i18n="shortcutHint"></span>
+            </div>
+            <div class="control control-col">
+              <button type="button" class="hotkey" id="shortcutBtn" aria-labelledby="shortcutLabel"></button>
+              <span class="hotkey-status" id="shortcutStatus"><span class="dot"></span><span></span></span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-text">
+              <span class="label" id="fallbackLabel" data-i18n="fallbackShortcut"></span>
+              <span class="sub" data-i18n="fallbackHint"></span>
+            </div>
+            <div class="control control-col">
+              <button type="button" class="hotkey" id="fallbackBtn" aria-labelledby="fallbackLabel"></button>
+              <span class="hotkey-status" id="fallbackStatus"><span class="dot"></span><span></span></span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-text">
+              <span class="label" id="autostartLabel" data-i18n="autostart"></span>
+              <span class="sub" data-i18n="autostartHint"></span>
+            </div>
+            <div class="control">
+              <button type="button" class="switch" id="autostart" role="switch" aria-checked="false" aria-labelledby="autostartLabel"></button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-text">
+              <span class="label" id="notificationsLabel" data-i18n="notifications"></span>
+              <span class="sub" data-i18n="notificationsHint"></span>
+            </div>
+            <div class="control">
+              <button type="button" class="switch" id="notifications" role="switch" aria-checked="true" aria-labelledby="notificationsLabel"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-foot">
+          <span class="muted small" data-i18n="offlineNote"></span>
+          <div class="foot-actions">
+            <span class="status" id="saveStatus" role="status" aria-live="polite"></span>
+            <button type="button" class="btn ghost small" id="reset" data-i18n="reset"></button>
+            <button type="button" class="btn primary small" id="save" data-i18n="save"></button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>MIT · <span data-i18n="noTelemetry"></span></span>
+        <span class="mono">github.com/islam-abdo-1/BidiFix</span>
+        <button type="button" class="link" id="quit" data-i18n="quit"></button>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
