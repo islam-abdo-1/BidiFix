@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="BidiFix logo concept A">
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#ffffff"/>
+  <g fill="#050505" fill-rule="evenodd">
+    <path transform="translate(40 56)" d="M0 0 H52 C74 0 86 10 86 26 C86 38 80 46 70 51 C82 56 90 66 90 80 C90 100 76 112 52 112 H0 Z M22 20 H48 C58 20 64 24 64 30 C64 38 58 42 48 42 H22 Z M22 70 H50 C62 70 68 74 68 82 C68 90 62 94 50 94 H22 Z"/>
+    <path transform="translate(144 56)" d="M0 0 H72 V22 H22 V46 H60 V68 H22 V112 H0 Z"/>
+  </g>
+  <path d="M72 184 H184 M72 184 L88 172 M72 184 L88 196 M184 184 L168 172 M184 184 L168 196" stroke="#2f7bff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

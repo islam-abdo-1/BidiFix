@@ -1,0 +1,162 @@
+use crate::options::FixOptions;
+use crate::protect;
+use crate::report::{ChangeKind, FixReport};
+
+/// Stage 2: repair spaces around punctuation without touching URLs, emails or
+/// inline/fenced code.
+pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixReport) -> String {
+    let mask = protect::protected_mask(input);
+    let chars: Vec<(char, bool)> = input
+        .char_indices()
+        .map(|(index, ch)| (ch, mask[index]))
+        .collect();
+
+    let mut out = String::with_capacity(input.len());
+    let mut changes = 0usize;
+    let mut index = 0usize;
+
+    while index < chars.len() {
+        let (ch, protected) = chars[index];
+
+        if protected {
+            out.push(ch);
+            index += 1;
+            continue;
+        }
+
+        if ch == ' ' || ch == '\t' {
+            let mut next_index = index + 1;
+            while next_index < chars.len()
+                && (chars[next_index].0 == ' ' || chars[next_index].0 == '\t')
+                && !chars[next_index].1
+            {
+                next_index += 1;
+            }
+
+            let next = chars.get(next_index).copied();
+            let previous_is_open = out
+                .chars()
+                .rev()
+                .find(|c| !c.is_whitespace())
+                .map(is_open_bracket)
+                .unwrap_or(false);
+            let next_is_punctuation = next
+                .map(|(next_ch, next_protected)| !next_protected && is_no_space_before(next_ch))
+                .unwrap_or(false);
+            let at_line_start = out.is_empty() || out.ends_with('\n');
+
+            if next_is_punctuation || previous_is_open || at_line_start {
+                changes += 1;
+                index = next_index;
+                continue;
+            }
+
+            if out.ends_with(' ') {
+                changes += 1;
+            } else {
+                out.push(' ');
+            }
+            index = next_index;
+            continue;
+        }
+
+        out.push(ch);
+
+        if is_punctuation_needing_space_after(ch) {
+            if let Some((next_ch, _)) = chars.get(index + 1).copied() {
+                let previous = previous_char(&out);
+                if !next_ch.is_whitespace()
+                    && !is_no_space_after(next_ch)
+                    && !is_combining_mark(next_ch)
+                    && !is_decimal_pair(ch, previous, next_ch)
+                {
+                    out.push(' ');
+                    changes += 1;
+                }
+            }
+        }
+
+        index += 1;
+    }
+
+    if changes > 0 {
+        report.add(ChangeKind::Punctuation, changes);
+    }
+
+    out
+}
+
+fn previous_char(text: &str) -> Option<char> {
+    let mut chars = text.chars().rev();
+    chars.next();
+    chars.next()
+}
+
+fn is_open_bracket(ch: char) -> bool {
+    matches!(ch, '(' | '[' | '{')
+}
+
+fn is_punctuation_needing_space_after(ch: char) -> bool {
+    matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟')
+}
+
+fn is_no_space_before(ch: char) -> bool {
+    matches!(
+        ch,
+        ',' | '.'
+            | ';'
+            | ':'
+            | '!'
+            | '?'
+            | '،'
+            | '؛'
+            | '؟'
+            | ')'
+            | ']'
+            | '}'
+            | '»'
+            | '…'
+    )
+}
+
+fn is_no_space_after(ch: char) -> bool {
+    matches!(
+        ch,
+        ',' | '.'
+            | ';'
+            | ':'
+            | '!'
+            | '?'
+            | '،'
+            | '؛'
+            | '؟'
+            | ')'
+            | ']'
+            | '}'
+            | '"'
+            | '\''
+            | '«'
+            | '»'
+            | '…'
+    )
+}
+
+fn is_decimal_pair(punctuation: char, previous: Option<char>, next: char) -> bool {
+    if !matches!(punctuation, '.' | ',' | ':') {
+        return false;
+    }
+    previous.map(is_digit).unwrap_or(false) && is_digit(next)
+}
+
+fn is_digit(ch: char) -> bool {
+    ch.is_ascii_digit()
+        || ('\u{0660}'..='\u{0669}').contains(&ch)
+        || ('\u{06F0}'..='\u{06F9}').contains(&ch)
+}
+
+fn is_combining_mark(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0300}'..='\u{036F}' | '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}'
+    )
+}

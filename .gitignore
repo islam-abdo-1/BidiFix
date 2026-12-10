@@ -1,0 +1,39 @@
+# Rust
+/target/
+**/target/
+**/*.rs.bk
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+coverage/
+playwright-report/
+test-results/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs
+*.exe
+*.msi
+*.msix
+*.appx
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+!assets/branding/**/*.png
+
+# Logs
+*.log
+npm-debug.log*

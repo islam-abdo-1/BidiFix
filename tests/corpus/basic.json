@@ -1,0 +1,69 @@
+{
+  "cases": [
+    {
+      "name": "collapse spaces",
+      "input": "مرحبا   بالعالم",
+      "expected": "مرحبا بالعالم"
+    },
+    {
+      "name": "remove space before comma",
+      "input": "مرحبا , العالم",
+      "expected": "مرحبا, العالم"
+    },
+    {
+      "name": "add space after comma",
+      "input": "مرحبا,العالم",
+      "expected": "مرحبا, العالم"
+    },
+    {
+      "name": "arabic comma spacing",
+      "input": "مرحبا،العالم",
+      "expected": "مرحبا، العالم"
+    },
+    {
+      "name": "presentation forms",
+      "input": "ﻣﺮﺣﺒﺎ",
+      "expected": "مرحبا"
+    },
+    {
+      "name": "email untouched",
+      "input": "test@example.com",
+      "expected": "test@example.com"
+    },
+    {
+      "name": "url untouched",
+      "input": "https://example.com/a?b=1",
+      "expected": "https://example.com/a?b=1"
+    },
+    {
+      "name": "inline code untouched",
+      "input": "استخدم `npm install` بعدين",
+      "expected": "استخدم `npm install` بعدين"
+    },
+    {
+      "name": "decimal untouched",
+      "input": "الإصدار 3.14 متاح",
+      "expected": "الإصدار 3.14 متاح"
+    },
+    {
+      "name": "time untouched",
+      "input": "الاجتماع 10:30 صباحًا",
+      "expected": "الاجتماع 10:30 صباحًا"
+    },
+    {
+      "name": "emoji untouched",
+      "input": "مرحبا 👋 world",
+      "expected": "مرحبا 👋 world"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "expected": ""
+    },
+    {
+      "name": "mixed direction mark",
+      "input": "hello مرحبا بالعالم",
+      "expected": "\u200Fhello مرحبا بالعالم"
+    }
+  ]
+}
