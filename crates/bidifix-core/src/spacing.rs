@@ -33,6 +33,7 @@ pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixRe
                 next_index += 1;
             }
 
+            let skipped = next_index - index;
             let next = chars.get(next_index).copied();
             let previous_is_open = out
                 .chars()
@@ -46,15 +47,16 @@ pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixRe
             let at_line_start = out.is_empty() || out.ends_with('\n');
 
             if next_is_punctuation || previous_is_open || at_line_start {
-                changes += 1;
+                changes += skipped;
                 index = next_index;
                 continue;
             }
 
             if out.ends_with(' ') {
-                changes += 1;
+                changes += skipped;
             } else {
                 out.push(' ');
+                changes += skipped - 1;
             }
             index = next_index;
             continue;
