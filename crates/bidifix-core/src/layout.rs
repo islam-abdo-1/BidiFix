@@ -178,6 +178,12 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
                     continue;
                 }
                 let (candidate, target) = best_arabic_to_latin(token);
+                // Short frequency-list-only hits must not vote for their own
+                // conversion: a real Arabic word such as فهم would otherwise
+                // manufacture the very hint that then "authorizes" flipping it.
+                if is_large_only_short(&candidate) {
+                    continue;
+                }
                 if target >= TARGET_CONFIDENT && candidate.as_str() != token {
                     to_latin += (target - source).max(40);
                 }
@@ -267,12 +273,10 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
         }
         Script::Arabic => {
             let forward = arabic_to_latin_variants(token);
-            let forward_best = forward
+            let forward_is_word = forward
                 .iter()
                 .filter(|variant| is_valid_latin_candidate(variant))
-                .map(|variant| english_score(variant))
-                .max()
-                .unwrap_or(0);
+                .any(|variant| is_dictionary_word(variant));
 
             for variant in forward {
                 push_candidate(
@@ -287,9 +291,9 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
             }
 
             // A visually reversed token only wins when the forward reading is
-            // not already a real English word. Without this guard pairs such
+            // not already a dictionary word. Without this guard pairs such
             // as saw/was and part/trap would flip in the wrong direction.
-            if forward_best < 100 {
+            if !forward_is_word {
                 for variant in arabic_to_latin_variants(&reverse_graphemes(token)) {
                     push_candidate(
                         &mut candidates,
@@ -378,10 +382,19 @@ fn push_candidate(
             return;
         }
     } else {
-        let lowered = text.to_ascii_lowercase();
         let short_allowed = direction == Direction::ToLatin
             && mapped == 2
-            && SAFE_SHORT_EN.contains(&lowered.as_str());
+            && SAFE_SHORT_EN.contains(&text.to_ascii_lowercase().as_str());
+
+        // Short frequency-list-only English words collide with real Arabic
+        // triliteral roots (فهم -> til, فشل -> tag). On their own there is no
+        // way to tell them apart, so require line evidence pointing ToLatin.
+        if direction == Direction::ToLatin
+            && hint != Some(Direction::ToLatin)
+            && is_large_only_short(&text)
+        {
+            return;
+        }
 
         // Two- and three-key words are ambiguous (`td`, `ls`, `id`). Only
         // convert them when the rest of the line already points one way or
@@ -452,6 +465,42 @@ fn is_valid_latin_candidate(text: &str) -> bool {
     last.is_ascii_alphabetic()
 }
 
+fn normalized_word(text: &str) -> String {
+    text.chars()
+        .filter(|ch| ch.is_ascii_alphabetic() || *ch == '\'')
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+fn word_in(set: &HashSet<&'static str>, text: &str) -> bool {
+    let lower = normalized_word(text);
+    if lower.is_empty() {
+        return false;
+    }
+    if set.contains(lower.as_str()) {
+        return true;
+    }
+    if lower.contains('\'') {
+        let flat: String = lower.chars().filter(|ch| *ch != '\'').collect();
+        return set.contains(flat.as_str());
+    }
+    false
+}
+
+/// Dictionary membership with the same normalisation as `english_score`.
+fn is_dictionary_word(text: &str) -> bool {
+    word_in(&EN_WORDS, text)
+}
+
+/// True for short candidates whose only dictionary evidence is the large
+/// frequency list. Arabic triliteral roots collide with many short English
+/// words (`فهم` -> `til`, `فشل` -> `tag`), so these need line evidence from
+/// other tokens instead of converting on their own.
+fn is_large_only_short(text: &str) -> bool {
+    let letters = text.chars().filter(|ch| ch.is_ascii_alphabetic()).count();
+    letters <= 4 && word_in(&EN_WORDS, text) && !word_in(&EN_CURATED, text)
+}
+
 fn reverse_graphemes(text: &str) -> String {
     text.graphemes(true).rev().collect()
 }
@@ -469,8 +518,7 @@ const EVIDENCE_MARGIN: i32 = 40;
 /// Short words whose Arabic-layout form is not a common Arabic word, so they
 /// can be repaired even when they appear on their own.
 const SAFE_SHORT_EN: &[&str] = &[
-    "no", "ok", "is", "my", "do", "go", "in", "it", "we", "he", "me", "up", "us", "or", "on",
-    "so",
+    "no", "ok", "is", "my", "do", "go", "it", "we", "he", "me", "up", "us", "or", "on", "so",
 ];
 
 fn is_indented_code(line: &str) -> bool {
@@ -689,6 +737,40 @@ fn map_latin_to_arabic(text: &str) -> String {
     out
 }
 
+/// Single-pass Arabic-to-Latin mapping (`لا` reads as the `b` key). Used as
+/// a performance fallback for very long tokens, where variant expansion
+/// would be quadratic; real words are far below the bound.
+fn map_arabic_to_latin_single_pass(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0usize;
+
+    while index < chars.len() {
+        if index + 1 < chars.len() {
+            let latin = match (chars[index], chars[index + 1]) {
+                ('ل', 'ا') => Some('b'),
+                ('ل', 'أ') => Some('G'),
+                ('ل', 'إ') => Some('T'),
+                ('ل', 'آ') => Some('B'),
+                _ => None,
+            };
+            if let Some(latin) = latin {
+                out.push(latin);
+                index += 2;
+                continue;
+            }
+        }
+
+        match latin_for_arabic(chars[index]) {
+            Some(latin) => out.push(latin),
+            None => out.push(chars[index]),
+        }
+        index += 1;
+    }
+
+    out
+}
+
 /// Expand the ambiguous Arabic sequence `لا`.
 ///
 /// The English `b` key produces `لا`, but so do the separate `g` and `h`
@@ -697,6 +779,9 @@ fn map_latin_to_arabic(text: &str) -> String {
 /// `broubt` or `nibtclub`.
 fn arabic_to_latin_variants(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
+    if chars.len() > 64 {
+        return vec![map_arabic_to_latin_single_pass(text)];
+    }
     let mut variants = vec![String::new()];
     let mut index = 0usize;
 
@@ -1103,8 +1188,10 @@ fn is_ar_bigram(a: char, b: char) -> bool {
 /// Hermit Dave, https://github.com/hermitdave/FrequencyWords). The larger
 /// dictionary is what makes Arabic-layout English such as `صثمؤخةث`
 /// (welcome) recognizable as English instead of gibberish.
-static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    const WORDS: &[&str] = &[
+/// Hand-picked trusted tier: common short words and project vocabulary.
+/// Standalone conversion of short tokens is only trusted for this tier;
+/// frequency-dictionary-only hits need line evidence (see `is_large_only_word`).
+const EN_CURATED_WORDS: &[&str] = &[
         "a",
         "about",
         "above",
@@ -1388,7 +1475,13 @@ static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "you",
         "your",
     ];
-    WORDS
+
+static EN_CURATED: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| EN_CURATED_WORDS.iter().copied().collect());
+
+/// Curated tier plus the frequency dictionary. Used for scoring.
+static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    EN_CURATED
         .iter()
         .copied()
         .chain(
@@ -1439,22 +1532,71 @@ mod tests {
 
     #[test]
     fn repairs_short_english_words_typed_on_an_arabic_layout() {
+        // Every SAFE_SHORT_EN entry. "in" is excluded on purpose: its Arabic
+        // form هي is a genuine common word (she), protected by SOURCE_KEEP.
         assert_eq!(run("ىخ"), "no");
         assert_eq!(run("خن"), "ok");
         assert_eq!(run("هس"), "is");
         assert_eq!(run("ةغ"), "my");
+        assert_eq!(run("يخ"), "do");
+        assert_eq!(run("لخ"), "go");
+        assert_eq!(run("هف"), "it");
+        assert_eq!(run("صث"), "we");
+        assert_eq!(run("اث"), "he");
+        assert_eq!(run("ةث"), "me");
+        assert_eq!(run("عح"), "up");
+        assert_eq!(run("عس"), "us");
+        assert_eq!(run("خق"), "or");
+        assert_eq!(run("خى"), "on");
+        assert_eq!(run("سخ"), "so");
+        // Not in the safe list: two-letter readings with no line evidence
+        // stay untouched, as does هي ("in" would collide with it).
+        assert_eq!(run("شف"), "شف");
+        assert_eq!(run("هى"), "هى");
     }
 
     #[test]
     fn prefers_a_forward_english_word_over_its_reverse() {
-        assert_eq!(run("سشص"), "saw");
-        assert_eq!(run("حشقف"), "part");
+        // Short frequency-only words need line evidence (see the gate in
+        // push_candidate), so pin forward-over-reverse inside a hinted line.
+        assert_eq!(run("اثممخ سشص"), "hello saw");
+        assert_eq!(run("اثممخ حشقف"), "hello part");
+        // Standalone, the same tokens are ambiguous with Arabic and stay put.
+        assert_eq!(run("سشص"), "سشص");
+        assert_eq!(run("حشقف"), "حشقف");
     }
 
     #[test]
     fn leaves_ambiguous_arabic_words_alone() {
         assert_eq!(run("لغة"), "لغة");
-        assert_eq!(run("يتم"), "يتم");
+        // Regression: frequency-dictionary hits flipped these real Arabic
+        // words to English (til/tag/owl/oak/sun/kid/sum).
+        assert_eq!(run("فهم"), "فهم");
+        assert_eq!(run("فشل"), "فشل");
+        assert_eq!(run("خصم"), "خصم");
+        assert_eq!(run("خشن"), "خشن");
+        assert_eq!(run("سعى"), "سعى");
+        assert_eq!(run("نهي"), "نهي");
+        assert_eq!(run("سعة"), "سعة");
+    }
+
+    #[test]
+    fn leaves_dictionary_english_alone_even_when_arabic_candidate_is_common() {
+        // Trade-off of the frequency dictionary: leg/high are now strong
+        // English hits, so their Arabic-layout readings (مثل/اهلا) no longer
+        // repair. Intentional English must never flip to Arabic.
+        assert_eq!(run("leg"), "leg");
+        assert_eq!(run("high"), "high");
+    }
+
+    #[test]
+    fn latin_candidate_shape_is_strict() {
+        assert!(!is_valid_latin_candidate("gy;m"));
+        assert!(is_valid_latin_candidate("don't"));
+        assert!(!is_valid_latin_candidate("gym'"));
+        assert!(is_valid_latin_candidate("word."));
+        assert!(!is_valid_latin_candidate(""));
+        assert!(!is_valid_latin_candidate("[abc"));
     }
 
     #[test]
