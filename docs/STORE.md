@@ -30,7 +30,7 @@ App Control blocks until the SignPath-signed release is published (see
    (GitHub release download URLs redirect to a CDN host and are rejected,
    as Partner Center shows). BidiFix therefore hosts the MSI on its own
    site instead, e.g.
-   `https://bidifix.pages.dev/BidiFix-v0.1.3.msi`
+   `https://bidifix.pages.dev/BidiFix-v0.1.4.msi`
    (the Cloudflare Pages build command downloads that release asset into
    the site output — keep the version in the build command and this URL in
    sync per release), with App type **MSI** and Architecture **x64**. Product types are not

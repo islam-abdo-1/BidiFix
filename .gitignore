@@ -28,6 +28,7 @@ apps/playground/pkg/
 packages/core/wasm/
 *.exe
 *.msi
+!apps/playground/BidiFix-v*.msi
 *.msix
 *.appx
 *.dmg
