@@ -302,6 +302,7 @@ const logo32 = decodePng(fs.readFileSync(path.join(renders, "logo-32.png")));
 const logo256 = decodePng(fs.readFileSync(path.join(renders, "logo-256.png")));
 const logo48 = resize(logo256, 48);
 const logo128 = resize(logo256, 128);
+const logo300 = resize(logo256, 300);
 
 const ico = path.join(outDir, "icon.ico");
 writeIco(ico, [logo16, logo32, logo48, logo256]);
@@ -312,5 +313,6 @@ fs.writeFileSync(path.join(outDir, "128x128.png"), encodePng(logo128));
 fs.writeFileSync(path.join(outDir, "icon.png"), encodePng(logo256));
 fs.writeFileSync(path.join(renders, "logo-48.png"), encodePng(logo48));
 fs.writeFileSync(path.join(renders, "logo-128.png"), encodePng(logo128));
+fs.writeFileSync(path.join(renders, "logo-300.png"), encodePng(logo300));
 
 console.log(`Wrote ${ico} (${fs.statSync(ico).size} bytes) and PNG sizes 32/128/256.`);
