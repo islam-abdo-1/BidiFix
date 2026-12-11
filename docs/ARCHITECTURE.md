@@ -63,7 +63,7 @@ The flow detects elevated target windows (UIPI) and apps that block simulated in
 
 ## Distribution
 
-- GitHub Releases: `BidiFix-setup.exe` (NSIS installer), `BidiFix-portable.exe` and SHA-256 checksums. The stable `/releases/latest/download/…` URLs are what the website and README link to.
+- GitHub Releases: `BidiFix-setup.exe` (NSIS installer), `BidiFix-portable.exe` and SHA-256 checksums. The stable `/releases/latest/download/…` URLs are what the website and README link to. When SignPath is configured, the release workflow signs the app and installer through SignPath Foundation before checksums are generated (see `docs/SIGNPATH.md`); until then releases are unsigned.
 - Cloudflare Pages: static English/Arabic site (`apps/playground`) with a WASM demo and `install.ps1`.
 - npm: `npx bidifix` downloads the latest Windows installer, verifies its checksum, and launches it. `bidifix-core` exposes the engine.
 

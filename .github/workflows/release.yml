@@ -6,6 +6,7 @@ on:
       - 'v*'
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -23,9 +24,40 @@ jobs:
           node-version: 22
       - name: Install Tauri CLI
         run: npm install -g @tauri-apps/cli@^2
+      - name: Configure SignPath signing
+        id: signpath
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          $missing = @()
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)) { $missing += 'SIGNPATH_ORGANIZATION_ID' }
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)) { $missing += 'SIGNPATH_SIGNING_POLICY_SLUG' }
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) { $missing += 'SIGNPATH_API_TOKEN secret' }
+          $enabled = $missing.Count -eq 0
+          if (-not $enabled -and $missing.Count -lt 3) {
+            Write-Host "::warning::Incomplete SignPath configuration; building unsigned. Missing: $($missing -join ', ')"
+          }
+          $project = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG)) { 'bidifix' } else { $env:SIGNPATH_PROJECT_SLUG }
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "organization_id=$env:SIGNPATH_ORGANIZATION_ID" >> $env:GITHUB_OUTPUT
+          "project_slug=$project" >> $env:GITHUB_OUTPUT
+          "signing_policy_slug=$env:SIGNPATH_SIGNING_POLICY_SLUG" >> $env:GITHUB_OUTPUT
+      - name: Release version
+        id: release_version
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME
+          if ($version.StartsWith('v')) { $version = $version.Substring(1) }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Build installer
+        if: steps.signpath.outputs.enabled == 'false'
         run: tauri build
-      - name: Prepare release files
+      - name: Prepare unsigned release files
+        if: steps.signpath.outputs.enabled == 'false'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force ../../../dist | Out-Null
@@ -33,6 +65,123 @@ jobs:
           Copy-Item $setup.FullName ../../../dist/BidiFix-setup.exe
           $app = Get-ChildItem target/release/*.exe | Select-Object -First 1
           Copy-Item $app.FullName ../../../dist/BidiFix-portable.exe
+      - name: Build app binary for signing
+        if: steps.signpath.outputs.enabled == 'true'
+        run: tauri build --no-bundle
+      - name: Stage app binary for signing
+        if: steps.signpath.outputs.enabled == 'true'
+        id: stage_app
+        shell: pwsh
+        run: |
+          $apps = @(Get-ChildItem target/release/*.exe)
+          if ($apps.Count -ne 1) {
+            throw "Expected exactly one app executable in target/release, found $($apps.Count): $($apps.Name -join ', ')"
+          }
+          $appPath = $apps[0].FullName
+          $stage = '../../../signing-input/app'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $appPath (Join-Path $stage 'BidiFix.exe') -Force
+          "app_path=$appPath" >> $env:GITHUB_OUTPUT
+          Get-ChildItem $stage | Select-Object Name, Length
+      - name: Upload unsigned app for signing
+        if: steps.signpath.outputs.enabled == 'true'
+        id: upload_app_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: bidifix-app-unsigned
+          path: signing-input/app
+          if-no-files-found: error
+      - name: Sign app (SignPath)
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ steps.signpath.outputs.organization_id }}
+          project-slug: ${{ steps.signpath.outputs.project_slug }}
+          signing-policy-slug: ${{ steps.signpath.outputs.signing_policy_slug }}
+          artifact-configuration-slug: bidifix-app
+          github-artifact-id: ${{ steps.upload_app_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "3600"
+          parameters: |
+            version: "${{ steps.release_version.outputs.version }}"
+          output-artifact-directory: ${{ runner.temp }}/bidifix-app-signed
+      - name: Install signed app
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          APP_PATH: ${{ steps.stage_app.outputs.app_path }}
+          SIGNED_DIR: ${{ runner.temp }}/bidifix-app-signed
+        run: |
+          $signed = Get-ChildItem $env:SIGNED_DIR -Recurse -File -Filter 'BidiFix.exe' | Select-Object -First 1
+          if (-not $signed) { throw "SignPath returned no signed BidiFix.exe in $env:SIGNED_DIR" }
+          Copy-Item $signed.FullName $env:APP_PATH -Force
+          Get-AuthenticodeSignature $env:APP_PATH | Select-Object Status, SignerCertificate
+      - name: Bundle installer around signed app
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $help = tauri bundle --help | Out-String
+          if ($help -notmatch '--no-binary-patching') {
+            throw 'This Tauri CLI version does not support --no-binary-patching, which is required to bundle around the pre-signed app without invalidating its signature.'
+          }
+          tauri bundle --bundles nsis --no-sign --no-binary-patching
+          if ($LASTEXITCODE -ne 0) { throw "tauri bundle failed with exit code $LASTEXITCODE" }
+      - name: Stage installer for signing
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $setups = @(Get-ChildItem target/release/bundle/nsis/*.exe)
+          if ($setups.Count -ne 1) {
+            throw "Expected exactly one NSIS installer, found $($setups.Count): $($setups.Name -join ', ')"
+          }
+          $stage = '../../../signing-input/installer'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $setups[0].FullName (Join-Path $stage 'BidiFix-setup.exe') -Force
+          Get-ChildItem $stage | Select-Object Name, Length
+      - name: Upload unsigned installer for signing
+        if: steps.signpath.outputs.enabled == 'true'
+        id: upload_installer_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: bidifix-installer-unsigned
+          path: signing-input/installer
+          if-no-files-found: error
+      - name: Sign installer (SignPath)
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ steps.signpath.outputs.organization_id }}
+          project-slug: ${{ steps.signpath.outputs.project_slug }}
+          signing-policy-slug: ${{ steps.signpath.outputs.signing_policy_slug }}
+          artifact-configuration-slug: bidifix-installer
+          github-artifact-id: ${{ steps.upload_installer_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "3600"
+          parameters: |
+            version: "${{ steps.release_version.outputs.version }}"
+          output-artifact-directory: ${{ runner.temp }}/bidifix-installer-signed
+      - name: Prepare signed release files
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          SIGNED_APP_DIR: ${{ runner.temp }}/bidifix-app-signed
+          SIGNED_INSTALLER_DIR: ${{ runner.temp }}/bidifix-installer-signed
+        run: |
+          $dist = '../../../dist'
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          $signedSetup = Get-ChildItem $env:SIGNED_INSTALLER_DIR -Recurse -File -Filter 'BidiFix-setup.exe' | Select-Object -First 1
+          if (-not $signedSetup) { throw "SignPath returned no signed BidiFix-setup.exe in $env:SIGNED_INSTALLER_DIR" }
+          $signedApp = Get-ChildItem $env:SIGNED_APP_DIR -Recurse -File -Filter 'BidiFix.exe' | Select-Object -First 1
+          if (-not $signedApp) { throw "SignPath returned no signed BidiFix.exe in $env:SIGNED_APP_DIR" }
+          Copy-Item $signedSetup.FullName (Join-Path $dist 'BidiFix-setup.exe') -Force
+          Copy-Item $signedApp.FullName (Join-Path $dist 'BidiFix-portable.exe') -Force
+          foreach ($file in @((Join-Path $dist 'BidiFix-setup.exe'), (Join-Path $dist 'BidiFix-portable.exe'))) {
+            $sig = Get-AuthenticodeSignature $file
+            Write-Host "$file -> $($sig.Status)"
+            if ($sig.Status -ne 'Valid') { throw "Signature is not valid for $file : $($sig.StatusMessage)" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: bidifix-release

@@ -32,6 +32,8 @@ irm https://bidifix.pages.dev/install.ps1 | iex
 
 Windows 10/11. Free and open source (MIT).
 
+**Code signing policy:** [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) · [Privacy policy](PRIVACY.md)
+
 ## What it fixes
 
 | Problem | Before | After |

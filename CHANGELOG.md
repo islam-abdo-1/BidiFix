@@ -19,6 +19,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - GitHub Actions CI for the engine, the WASM package and the Windows desktop build.
 - Tauri 2 tray app: global fix shortcut with clipboard save/restore, fallback fixer window, settings (shortcuts, autostart, notifications, language), NSIS installer and portable build.
 - Download-first website with a one-line PowerShell installer.
+- SignPath Foundation preparation: code signing and privacy policies, SignPath artifact configurations for the app and NSIS installer, and an opt-in signed path in the release workflow (unsigned builds remain the fallback until the maintainer configures SignPath).
 
 ## [0.1.2] - 2026-12-11
 

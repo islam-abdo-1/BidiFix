@@ -1,0 +1,27 @@
+<!--
+SignPath artifact configuration: BidiFix NSIS installer.
+
+Reference copy only. SignPath does not read this file from the repository:
+create an artifact configuration with the slug "bidifix-installer" in the
+BidiFix SignPath project and paste the XML below into it.
+
+NSIS is not a SignPath deep-signing format, so the workflow signs in two
+requests: first the app executable (bidifix-app), then this installer after
+it has been built around the signed app. The workflow stages the unsigned
+installer as BidiFix-setup.exe at the root of the uploaded artifact and
+passes the release version (without the leading "v" of the git tag) as the
+"version" parameter. The NSIS PE version resource already carries product
+name "BidiFix" and this version.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="BidiFix-setup.exe"
+             product-name="BidiFix"
+             product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
