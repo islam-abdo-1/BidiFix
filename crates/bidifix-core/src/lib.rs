@@ -150,4 +150,70 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn tatweel_and_short_arabic_words_are_not_reversed() {
+        let options = FixOptions::default();
+        for input in [
+            "الـ",
+            "الــ",
+            "ا\u0640ل",
+            "إن\u0640ه",
+            "إنه",
+            "إنه كتاب جديد",
+            "قال الـ كتاب اليوم",
+        ] {
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+    }
+
+    #[test]
+    fn direction_mark_skips_numbered_and_code_lines() {
+        let options = FixOptions::default();
+        for input in [
+            "1. hello مرحبا بالعالم اليوم",
+            "$msg = \"مرحبا بالعالم\"",
+            "Write-Host \"مرحبا بالعالم\"",
+            "$x = 'hello مرحبا بالعالم'",
+        ] {
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+    }
+
+    #[test]
+    fn spacing_leaves_code_tokens_alone() {
+        let options = FixOptions::default();
+        for input in [
+            ").CreateShortcut",
+            ".lnk",
+            "$.lnk",
+            "1..5000",
+            "a..b",
+            "if (x) { return; }",
+            "const o = { };",
+            "a { b } c",
+            "$r = 1..5000",
+            "const x={a:1,b:2};",
+        ] {
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+        // Arabic sentence punctuation still gets its space.
+        assert_eq!(run_with("مرحبا.بالعالم", &options), "مرحبا. بالعالم");
+    }
+
+    #[test]
+    fn explicit_overrides_are_preserved() {
+        let options = FixOptions::default();
+        for input in [
+            "\u202Bابحرم\u202C",
+            "\u202Eابحرم\u202C",
+            "\u2066ابحرم\u2069",
+            "\u2068olleh\u2069",
+            "قال \u202Bابحرم\u202C اليوم",
+        ] {
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+        // Outside overrides the same words still repair normally.
+        assert_eq!(run_with("ابحرم", &options), "مرحبا");
+    }
 }

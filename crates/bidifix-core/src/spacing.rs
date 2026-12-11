@@ -5,7 +5,18 @@ use crate::report::{ChangeKind, FixReport};
 /// Stage 2: repair spaces around punctuation without touching URLs, emails or
 /// inline/fenced code.
 pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixReport) -> String {
-    let mask = protect::protected_mask(input);
+    let mut mask = protect::protected_mask(input);
+    // Code-looking lines keep their exact spacing: braces, ranges and
+    // alignment are syntax there, not prose punctuation.
+    let mut line_start = 0usize;
+    for line in input.split('\n') {
+        if crate::script::looks_like_code_line(line) {
+            for flag in &mut mask[line_start..line_start + line.len()] {
+                *flag = true;
+            }
+        }
+        line_start += line.len() + 1;
+    }
     let chars: Vec<(char, bool)> = input
         .char_indices()
         .map(|(index, ch)| (ch, mask[index]))
@@ -106,11 +117,18 @@ fn needs_space_after(punctuation: char, previous: Option<char>, next: char) -> b
         return false;
     }
 
-    // Do not split domains, file names, versions or `key:value` pairs. Arabic
-    // text and sentence punctuation still get the space.
+    // Do not split domains, file names, versions or `key:value` pairs, and
+    // never insert after a dot that follows punctuation or a bracket
+    // (member access like `).Create`, ranges like `1..5000`, leading
+    // `.lnk`). Arabic text and sentence punctuation still get the space.
     if matches!(punctuation, '.' | ':') {
-        let previous_is_ascii = previous.map(|ch| ch.is_ascii_alphanumeric()).unwrap_or(false);
-        if previous_is_ascii && next.is_ascii_alphanumeric() {
+        let previous_is_word = previous
+            .map(|ch| ch.is_ascii_alphanumeric() || crate::script::is_arabic_letter(ch))
+            .unwrap_or(false);
+        if !previous_is_word {
+            return false;
+        }
+        if next.is_ascii_alphanumeric() {
             return false;
         }
     }

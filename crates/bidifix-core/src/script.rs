@@ -487,6 +487,75 @@ pub(crate) fn fold_arabic(word: &str) -> String {
     folded
 }
 
+/// Heuristic: does this line look like code rather than prose?
+///
+/// Shared by the layout, spacing and direction stages so none of them
+/// rewrite code (variable names, dotted calls, ranges, braces) even when
+/// the line contains Arabic text, e.g. inside a PowerShell string literal.
+pub(crate) fn looks_like_code_line(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if let Some(first) = trimmed.split_whitespace().next() {
+        if matches!(
+            first,
+            "const"
+                | "let"
+                | "var"
+                | "function"
+                | "class"
+                | "def"
+                | "fn"
+                | "import"
+                | "from"
+                | "return"
+                | "if"
+                | "for"
+                | "while"
+                | "package"
+                | "public"
+                | "private"
+                | "static"
+                | "void"
+                | "int"
+                | "use"
+                | "SELECT"
+                | "INSERT"
+                | "UPDATE"
+                | "DELETE"
+        ) {
+            return true;
+        }
+    }
+
+    if line.contains('$') {
+        return true;
+    }
+
+    let has_arabic = line.chars().any(is_arabic_letter);
+    if !has_arabic {
+        return line.contains('=')
+            || line.contains('{')
+            || line.contains('}')
+            || line.contains("</")
+            || line.contains("/>");
+    }
+
+    // Arabic-containing lines: ASCII code punctuation signals code, not
+    // prose. Arabic punctuation (، ؛ ؟) is deliberately not included.
+    let first_token = trimmed.split_whitespace().next().unwrap_or("");
+    let command_like = first_token.len() >= 3
+        && first_token
+            .chars()
+            .all(|ch| ch.is_ascii_alphabetic() || ch == '-')
+        && line.contains('"');
+    line.contains('=')
+        || line.contains(';')
+        || line.contains('{')
+        || line.contains('}')
+        || line.contains("://")
+        || (line.contains('(') && (line.contains('"') || line.contains('\'')))
+        || command_like
+}
+
 pub(crate) fn is_arabic_letter(ch: char) -> bool {
     is_arabic_range(ch) && matches!(bidi_class(ch), BidiClass::AL)
 }

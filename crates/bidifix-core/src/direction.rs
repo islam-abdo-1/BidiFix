@@ -46,6 +46,10 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
             out.push_str(line);
             continue;
         }
+        if crate::script::looks_like_code_line(line) {
+            out.push_str(line);
+            continue;
+        }
 
         if let Some(mark) = line_mark(line, line_mask, options) {
             out.push(mark);
@@ -62,6 +66,7 @@ fn line_mark(line: &str, mask: &[bool], options: &FixOptions) -> Option<char> {
     let mut rtl = 0usize;
     let mut ltr = 0usize;
     let mut first_rtl: Option<bool> = None;
+    let mut first_index: Option<usize> = None;
 
     for (index, ch) in line.char_indices() {
         if mask.get(index).copied().unwrap_or(false) {
@@ -73,12 +78,14 @@ fn line_mark(line: &str, mask: &[bool], options: &FixOptions) -> Option<char> {
                 rtl += 1;
                 if first_rtl.is_none() {
                     first_rtl = Some(true);
+                    first_index = Some(index);
                 }
             }
             BidiClass::L => {
                 ltr += 1;
                 if first_rtl.is_none() {
                     first_rtl = Some(false);
+                    first_index = Some(index);
                 }
             }
             _ => {}
@@ -86,6 +93,13 @@ fn line_mark(line: &str, mask: &[bool], options: &FixOptions) -> Option<char> {
     }
 
     if rtl == 0 || ltr == 0 {
+        return None;
+    }
+
+    // Only mark lines that start with a strong character. Lines opening
+    // with digits, punctuation or symbols (numbered items, code) keep
+    // their exact start; a mark there would sit in the wrong place.
+    if first_index != Some(0) {
         return None;
     }
 

@@ -258,8 +258,10 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 hint,
             );
             // A Latin word copied from a visual-order source may have its
-            // letters reversed. Only accept a real dictionary word.
-            if info.mapped >= 3 && source_score < SOURCE_KEEP - 10 {
+            // letters reversed. Only accept a real dictionary word, and
+            // only from four mapped characters up: three-letter reversals
+            // collide with other real words (god/dog, live/evil pairs).
+            if info.mapped >= 4 && source_score < SOURCE_KEEP - 10 {
                 push_candidate(
                     &mut candidates,
                     token,
@@ -307,7 +309,14 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 }
             }
 
-            if info.mapped >= 3 && source_score < SOURCE_KEEP - 10 {
+            // Same-script reversal needs at least four mapped characters:
+            // three-letter Arabic roots collide densely with other real
+            // words (انه/هنا), and definite-article words starting with
+            // ال are never reversed letter-by-letter here.
+            if info.mapped >= 4
+                && source_score < SOURCE_KEEP - 10
+                && !fold_arabic(token).starts_with("ال")
+            {
                 push_candidate(
                     &mut candidates,
                     token,
@@ -378,7 +387,7 @@ fn push_candidate(
     };
 
     if same_script {
-        if mapped < 3 || score < SAME_SCRIPT_CONFIDENT {
+        if mapped < 4 || score < SAME_SCRIPT_CONFIDENT {
             return;
         }
     } else {
@@ -525,50 +534,11 @@ fn is_indented_code(line: &str) -> bool {
     line.starts_with("    ") || line.starts_with('\t')
 }
 
-/// Do not transliterate source-code-looking lines. A wrong-layout sentence can
-/// contain `=`, but a line with no Arabic letters and code punctuation is much
-/// more likely to be code or a formula than a broken Arabic message.
+/// Do not transliterate source-code-looking lines. The shared heuristic
+/// lives in `script::looks_like_code_line` so layout, spacing and
+/// direction all skip the same lines.
 fn looks_like_code_line(line: &str) -> bool {
-    let trimmed = line.trim_start();
-    if let Some(first) = trimmed.split_whitespace().next() {
-        if matches!(
-            first,
-            "const"
-                | "let"
-                | "var"
-                | "function"
-                | "class"
-                | "def"
-                | "fn"
-                | "import"
-                | "from"
-                | "return"
-                | "if"
-                | "for"
-                | "while"
-                | "package"
-                | "public"
-                | "private"
-                | "static"
-                | "void"
-                | "int"
-                | "use"
-                | "SELECT"
-                | "INSERT"
-                | "UPDATE"
-                | "DELETE"
-        ) {
-            return true;
-        }
-    }
-
-    let has_arabic = line.chars().any(is_arabic_letter);
-    !has_arabic
-        && (line.contains('=')
-            || line.contains('{')
-            || line.contains('}')
-            || line.contains("</")
-            || line.contains("/>"))
+    crate::script::looks_like_code_line(line)
 }
 
 fn token_ranges(line: &str) -> Vec<(usize, usize)> {
@@ -615,11 +585,14 @@ fn classify(text: &str) -> TokenInfo {
             if arabic_for_latin(ch).is_some() {
                 mapped += 1;
             }
+        } else if ch == '\u{0640}' || is_arabic_mark(ch) {
+            // Tatweel (U+0640) has bidi class AL, so it must be checked
+            // before is_arabic_letter or it counts as a plain letter and
+            // tatweel-bearing words become eligible for reversal.
+            has_marks = true;
         } else if is_arabic_letter(ch) {
             arabic += 1;
             mapped += 1;
-        } else if is_arabic_mark(ch) || ch == '\u{0640}' {
-            has_marks = true;
         } else if is_mapped_punctuation(ch) {
             mapped += 1;
         }

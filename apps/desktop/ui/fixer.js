@@ -97,9 +97,10 @@
       const pending = await call("take_fallback_text");
       if (pending && typeof pending.text === "string") {
         currentMode = pending.text.length > 0 ? pending.mode || "full" : "full";
+        els.input.value = pending.text;
+        updateCount();
+        resetOutput();
         if (pending.text.length > 0) {
-          els.input.value = pending.text;
-          updateCount();
           setStatus("");
           els.input.focus();
           els.input.setSelectionRange(pending.text.length, pending.text.length);

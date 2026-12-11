@@ -50,5 +50,57 @@ pub(crate) fn protected_mask(input: &str) -> Vec<bool> {
         }
     }
 
+    // Explicit directional embeddings/overrides/isolates: mask everything
+    // from an initiator through its matching terminator so no stage
+    // rewrites text whose display order is explicitly controlled.
+    let mut stack: Vec<u8> = Vec::new(); // 0 = embedding, 1 = isolate
+    let mut start: Option<usize> = None;
+    for (index, ch) in input.char_indices() {
+        match ch {
+            '\u{202A}' | '\u{202B}' | '\u{202D}' | '\u{202E}' => {
+                if stack.is_empty() {
+                    start = Some(index);
+                }
+                stack.push(0);
+            }
+            '\u{2066}' | '\u{2067}' | '\u{2068}' => {
+                if stack.is_empty() {
+                    start = Some(index);
+                }
+                stack.push(1);
+            }
+            '\u{202C}' => {
+                if let Some(pos) = stack.iter().rposition(|kind| *kind == 0) {
+                    stack.remove(pos);
+                    if stack.is_empty() {
+                        if let Some(s) = start.take() {
+                            for flag in &mut mask[s..index + ch.len_utf8()] {
+                                *flag = true;
+                            }
+                        }
+                    }
+                }
+            }
+            '\u{2069}' => {
+                if let Some(pos) = stack.iter().rposition(|kind| *kind == 1) {
+                    stack.remove(pos);
+                    if stack.is_empty() {
+                        if let Some(s) = start.take() {
+                            for flag in &mut mask[s..index + ch.len_utf8()] {
+                                *flag = true;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        for flag in &mut mask[s..] {
+            *flag = true;
+        }
+    }
+
     mask
 }

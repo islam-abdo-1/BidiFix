@@ -38,14 +38,10 @@ pub(crate) fn normalize(input: &str, options: &FixOptions, report: &mut FixRepor
 /// after copy/paste. ZWNJ (U+200C) and ZWJ (U+200D) are preserved because they
 /// carry meaning in Persian, Arabic and emoji sequences.
 fn is_bidi_control(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{200E}'
-            | '\u{200F}'
-            | '\u{061C}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-    )
+    // Explicit embeddings/overrides/isolates (U+202A..U+202E, U+2066..U+2069)
+    // are preserved: the protected mask covers their spans so no stage
+    // rewrites explicitly ordered text. Only stray marks are stripped.
+    matches!(ch, '\u{200E}' | '\u{200F}' | '\u{061C}')
 }
 
 fn trim_line_ends(input: &str, report: &mut FixReport) -> String {

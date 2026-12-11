@@ -47,15 +47,71 @@ pub(crate) fn repair(input: &str, report: &mut FixReport) -> String {
     out
 }
 
+/// Byte ranges enclosed by explicit directional embeddings/overrides or
+/// isolates (U+202A..U+202E, U+2066..U+2069), terminators included.
+/// Text inside them is explicitly ordered and must not be reversed.
+fn explicit_override_ranges(line: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut stack: Vec<u8> = Vec::new();
+    let mut start: Option<usize> = None;
+    for (index, ch) in line.char_indices() {
+        match ch {
+            '\u{202A}' | '\u{202B}' | '\u{202D}' | '\u{202E}' => {
+                if stack.is_empty() {
+                    start = Some(index);
+                }
+                stack.push(0);
+            }
+            '\u{2066}' | '\u{2067}' | '\u{2068}' => {
+                if stack.is_empty() {
+                    start = Some(index);
+                }
+                stack.push(1);
+            }
+            '\u{202C}' => {
+                if let Some(pos) = stack.iter().rposition(|kind| *kind == 0) {
+                    stack.remove(pos);
+                    if stack.is_empty() {
+                        if let Some(s) = start.take() {
+                            ranges.push((s, index + ch.len_utf8()));
+                        }
+                    }
+                }
+            }
+            '\u{2069}' => {
+                if let Some(pos) = stack.iter().rposition(|kind| *kind == 1) {
+                    stack.remove(pos);
+                    if stack.is_empty() {
+                        if let Some(s) = start.take() {
+                            ranges.push((s, index + ch.len_utf8()));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        ranges.push((s, line.len()));
+    }
+    ranges
+}
+
 fn repair_line(line: &str) -> (String, usize) {
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut reversed = 0usize;
 
+    let overrides = explicit_override_ranges(line);
     for (start, end) in arabic_spans(line) {
         out.push_str(&line[last..start]);
         let span = &line[start..end];
-        match corrected_span(span) {
+        let corrected = if overrides.iter().any(|(os, oe)| start < *oe && *os < end) {
+            None
+        } else {
+            corrected_span(span)
+        };
+        match corrected {
             Some(corrected) => {
                 out.push_str(&corrected);
                 reversed += 1;
@@ -131,6 +187,11 @@ fn push_trimmed_span(input: &str, mut start: usize, mut end: usize, spans: &mut 
 }
 
 fn corrected_span(span: &str) -> Option<String> {
+    // Tatweel-bearing spans are never reversed: elongation is a deliberate
+    // styling choice, and reversing around it corrupts words like الـ.
+    if span.contains('\u{0640}') {
+        return None;
+    }
     let normalized: String = span.nfkc().collect();
     let words: Vec<&str> = normalized.split_whitespace().collect();
     if words.is_empty() {
