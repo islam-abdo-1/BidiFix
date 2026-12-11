@@ -56,7 +56,7 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
         let (line, line_mask) = if options.isolate_bracketed_segments {
             isolated = isolate_bracket_segments(line, line_mask, &mut marks);
             isolated_mask = protect::protected_mask(&isolated);
-            (&isolated, &isolated_mask[..])
+            (isolated.as_str(), &isolated_mask[..])
         } else {
             (line, line_mask)
         };
