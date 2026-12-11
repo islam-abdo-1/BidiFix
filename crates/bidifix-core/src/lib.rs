@@ -237,16 +237,23 @@ mod tests {
                 run_with("hello world today (مرحبا بالعالم) ok", &options),
                 "hello world today (\u{2067}مرحبا بالعالم\u{2069}) ok"
             );
-            // Same-direction brackets, digits, unbalanced brackets, and
-            // already-isolated segments stay exactly as they are.
+            // Same-direction brackets, digits, and already-isolated
+            // segments stay exactly as they are.
             for input in [
                 "قال (مرحبا بالعالم) اليوم",
                 "النتيجة (123) صحيحة",
-                "افتح القوس ( ثم اكتب هنا",
                 "مرحبا بالعالم (\u{2066}hello world\u{2069}) اليوم",
             ] {
                 assert_eq!(run_with(input, &options), input, "changed: {input:?}");
             }
+            // An unbalanced bracket is never isolated (spacing may still
+            // apply its usual after-'(' rule).
+            let unbalanced = run_with("افتح القوس ( ثم اكتب هنا", &options);
+            assert!(
+                !unbalanced.contains('\u{2066}'),
+                "isolated unbalanced: {unbalanced:?}"
+            );
+            assert_eq!(unbalanced, "افتح القوس (ثم اكتب هنا");
         }
     }
 
