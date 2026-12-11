@@ -1,0 +1,124 @@
+name: Build MSIX
+
+# Builds an unsigned MSIX package (Store re-signs on ingest) from the
+# portable app executable of an existing GitHub release. Run manually with
+# the Identity Name and Publisher (CN=...) values shown in Partner Center
+# for the MSIX product's Packages step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: "Identity Name from Partner Center (e.g. BidiFixApp)"
+        required: true
+        type: string
+      publisher_cn:
+        description: "Publisher from Partner Center (e.g. CN=1234ABCD-...)"
+        required: true
+        type: string
+      release_version:
+        description: "GitHub release to take BidiFix-portable.exe from"
+        required: true
+        default: "0.1.6"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build MSIX package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download portable app from release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ inputs.release_version }}" -p BidiFix-portable.exe --dir layout
+          Rename-Item layout/BidiFix-portable.exe BidiFix.exe
+
+      - name: Generate MSIX assets
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force layout/Assets | Out-Null
+          $srcPath = Join-Path $PWD 'assets/branding/renders/logo-256.png'
+          $src = [System.Drawing.Image]::FromFile($srcPath)
+          function Save-Resized([int]$w, [int]$h, [string]$out) {
+            $bmp = New-Object System.Drawing.Bitmap($w, $h)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.Clear([System.Drawing.Color]::Transparent)
+            $scale = [Math]::Min($w / $src.Width, $h / $src.Height)
+            $nw = [int]($src.Width * $scale); $nh = [int]($src.Height * $scale)
+            $x = [int](($w - $nw) / 2); $y = [int](($h - $nh) / 2)
+            $g.DrawImage($src, $x, $y, $nw, $nh)
+            $bmp.Save((Join-Path $PWD $out), [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          Save-Resized 44 44 'layout/Assets/Square44x44Logo.png'
+          Save-Resized 150 150 'layout/Assets/Square150x150Logo.png'
+          Save-Resized 310 150 'layout/Assets/Wide310x150Logo.png'
+          Save-Resized 50 50 'layout/Assets/StoreLogo.png'
+          $src.Dispose()
+
+      - name: Write AppxManifest.xml
+        shell: pwsh
+        env:
+          IDENTITY_NAME: ${{ inputs.identity_name }}
+          PUBLISHER_CN: ${{ inputs.publisher_cn }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          $version = "$env:RELEASE_VERSION.0"
+          $manifest = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+                   IgnorableNamespaces="uap rescap">
+            <Identity Name="$env:IDENTITY_NAME" Publisher="$env:PUBLISHER_CN" Version="$version" ProcessorArchitecture="x64" />
+            <Properties>
+              <DisplayName>BidiFix App</DisplayName>
+              <PublisherDisplayName>BidiFix App</PublisherDisplayName>
+              <Logo>Assets\StoreLogo.png</Logo>
+            </Properties>
+            <Dependencies>
+              <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+            </Dependencies>
+            <Resources>
+              <Resource Language="en-us" />
+            </Resources>
+            <Applications>
+              <Application Id="BidiFix" Executable="BidiFix.exe" EntryPoint="Windows.FullTrustApplication">
+                <uap:VisualElements DisplayName="BidiFix App"
+                  Description="Fixes broken Arabic and English text with one shortcut."
+                  BackgroundColor="transparent"
+                  Square150x150Logo="Assets\Square150x150Logo.png"
+                  Square44x44Logo="Assets\Square44x44Logo.png"
+                  Wide310x150Logo="Assets\Wide310x150Logo.png" />
+              </Application>
+            </Applications>
+            <Capabilities>
+              <rescap:Capability Name="runFullTrust" />
+            </Capabilities>
+          </Package>
+          "@
+          Set-Content -Path layout/AppxManifest.xml -Value $manifest -Encoding UTF8
+
+      - name: Pack MSIX
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $makeappx) { throw "makeappx.exe not found under Windows Kits" }
+          & $makeappx pack /d layout /p BidiFix.msix /nv /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx failed with exit code $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bidifix-msix
+          path: BidiFix.msix
+          if-no-files-found: error
