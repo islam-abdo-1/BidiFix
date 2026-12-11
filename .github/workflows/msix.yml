@@ -19,7 +19,7 @@ on:
       release_version:
         description: "GitHub release to take BidiFix-portable.exe from"
         required: true
-        default: "0.1.7"
+        default: "0.1.8"
         type: string
 
 permissions:

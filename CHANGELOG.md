@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-12
+
+### Fixed
+
+- Names transliterated from the wrong layout now convert whole: a hint-backed name tier (5+-key token, low Arabic score, plausible vowel-bearing Latin candidate) converts tokens such as عبده → abdo (previously left behind after islam converted), with a small penalty for the `gh` reading of `لا` so `b` wins (abdo, not aghdo). Standalone tokens and listed correct Arabic words are unchanged.
+- Reversed-bracket repair now also runs after layout conversion, so bracket pairs hidden inside wrong-layout tokens (`]`, `[` are layout keys) are found and swapped; a reversed pair ending with the closer itself is balanced too.
+- Settings window no longer freezes on a one-off connection failure at startup: loading retries with backoff and again on window focus, the connection error stays visible while disconnected, shortcut capture gives feedback instead of silently returning, capture keys work even when the button lacks focus, and the version chip no longer falls back to a stale hardcoded version.
+- Legacy default shortcuts Ctrl+D/Ctrl+S (colliding with browser bookmark/save) migrate once to Ctrl+Alt+F/Ctrl+Alt+Shift+F with a visible warning; shortcut binding failures are now written to `bidifix.log`.
+- The packaged (Store) build no longer rewrites the shared per-user Run autostart entry.
+- Website: no horizontal scroll on small screens, and a whitespace-only input now reports as empty instead of "fixed".
+- Installer script no longer advises turning off Smart App Control (which cannot be re-enabled without resetting Windows); it directs those PCs to the signed Store build.
+
 ## [0.1.7] - 2026-12-11
 
 ### Fixed
