@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-11
+
+### Fixed
+
+- Mixed Arabic/English regressions: tatweel-bearing and three-letter Arabic words are no longer falsely reversed (الـ, إنه), direction marks are no longer injected before numbered or code lines, spacing no longer splits code tokens such as `).CreateShortcut` or ranges such as `1..5000`, and explicit bidi overrides/isolates (U+202A–U+202E, U+2066–U+2069) are preserved and their contents left untouched.
+
 ## [0.1.5] - 2026-12-11
 
 ### Added
