@@ -277,7 +277,7 @@ mod tests {
             "مرحبا بالعالم (hello world) اليوم"
         );
         // Logical pairs and emoticons are untouched.
-        for input in ["(اسلام عبده)", "مرحبا :) اليوم"] {
+        for input in ["(اسلام عبده)", ":) مرحبا اليوم"] {
             assert_eq!(run_with(input, &options), input, "changed: {input:?}");
         }
     }
