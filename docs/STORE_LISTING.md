@@ -8,9 +8,10 @@ GitHub release.
 
 - **Name:** BidiFix
 - **Category:** Utilities
-- **Package URL (versioned):**
-  `https://github.com/islam-abdo-1/BidiFix/releases/download/v0.1.3/BidiFix.msi`
-  (App type: MSI, Architecture: x64 — update the version segment per release)
+- **Package URL (versioned, no redirect):**
+  `https://bidifix.pages.dev/BidiFix-v0.1.3.msi`
+  (App type: MSI, Architecture: x64 — update the version segment per release;
+  GitHub release URLs redirect and are rejected by Partner Center)
 - **Pricing:** Free
 - **Store logo:** `assets/branding/renders/logo-300.png` (300 × 300 PNG)
 - **Privacy policy URL:**

@@ -26,9 +26,14 @@ App Control blocks until the SignPath-signed release is published (see
    **BidiFix**.
 3. Upload `BidiFix.msi` from the latest GitHub release as the installer
    package. EXE/MSI submissions take a **versioned HTTPS package URL**, not
-   a file upload, e.g.
-   `https://github.com/islam-abdo-1/BidiFix/releases/download/v0.1.3/BidiFix.msi`
-   with App type **MSI** and Architecture **x64**. Product types are not
+   a file upload, and the URL must serve the file **without redirecting**
+   (GitHub release download URLs redirect to a CDN host and are rejected,
+   as Partner Center shows). BidiFix therefore hosts the MSI on its own
+   site instead, e.g.
+   `https://bidifix.pages.dev/BidiFix-v0.1.3.msi`
+   (the Cloudflare Pages build command downloads that release asset into
+   the site output — keep the version in the build command and this URL in
+   sync per release), with App type **MSI** and Architecture **x64**. Product types are not
    convertible: if a draft was created as "MSIX or PWA app" by mistake,
    delete the unpublished draft and re-reserve the name under
    "EXE or MSI app".
