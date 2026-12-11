@@ -216,4 +216,44 @@ mod tests {
         // Outside overrides the same words still repair normally.
         assert_eq!(run_with("ابحرم", &options), "مرحبا");
     }
+
+    #[test]
+    fn bracketed_opposite_direction_segments_are_isolated_in_presets() {
+        for options in [
+            FixOptions::layout_only(),
+            FixOptions::mixed_direction_only(),
+        ] {
+            let latin_in_arabic = run_with("مرحبا بالعالم (hello world) اليوم", &options);
+            assert_eq!(
+                latin_in_arabic,
+                "مرحبا بالعالم (\u{2066}hello world\u{2069}) اليوم"
+            );
+            assert_eq!(
+                run_with(&latin_in_arabic, &options),
+                latin_in_arabic,
+                "isolation must be idempotent"
+            );
+            assert_eq!(
+                run_with("hello world today (مرحبا بالعالم) ok", &options),
+                "hello world today (\u{2067}مرحبا بالعالم\u{2069}) ok"
+            );
+            // Same-direction brackets, digits, unbalanced brackets, and
+            // already-isolated segments stay exactly as they are.
+            for input in [
+                "قال (مرحبا بالعالم) اليوم",
+                "النتيجة (123) صحيحة",
+                "افتح القوس ( ثم اكتب هنا",
+                "مرحبا بالعالم (\u{2066}hello world\u{2069}) اليوم",
+            ] {
+                assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bracket_isolation_is_off_by_default() {
+        let options = FixOptions::default();
+        let input = "مرحبا بالعالم (hello world) اليوم";
+        assert_eq!(run_with(input, &options), input);
+    }
 }

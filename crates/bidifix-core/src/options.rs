@@ -49,6 +49,11 @@ pub struct FixOptions {
     /// Stabilize paragraph direction for mixed text (stage 5).
     /// Default: `true`.
     pub fix_direction: bool,
+    /// Wrap bracketed segments whose direction opposes the paragraph in
+    /// directional isolates (stage 5), so their brackets and trailing
+    /// punctuation stay attached to the segment in any paragraph.
+    /// Default: `false`; the desktop presets below enable it.
+    pub isolate_bracketed_segments: bool,
 }
 
 impl Default for FixOptions {
@@ -60,6 +65,7 @@ impl Default for FixOptions {
             fix_layout: true,
             fix_visual_order: true,
             fix_direction: true,
+            isolate_bracketed_segments: false,
         }
     }
 }
@@ -73,6 +79,7 @@ impl FixOptions {
         Self {
             fix_visual_order: false,
             fix_direction: false,
+            isolate_bracketed_segments: true,
             ..Self::default()
         }
     }
@@ -89,6 +96,7 @@ impl FixOptions {
     pub fn mixed_direction_only() -> Self {
         Self {
             fix_layout: false,
+            isolate_bracketed_segments: true,
             ..Self::default()
         }
     }

@@ -157,6 +157,7 @@ pub fn fix_options(settings: &Settings) -> FixOptions {
         strictness: settings.strictness,
         base_direction: settings.base_direction,
         max_chars: MAX_INPUT_CHARS,
+        isolate_bracketed_segments: true,
         ..FixOptions::default()
     }
 }
