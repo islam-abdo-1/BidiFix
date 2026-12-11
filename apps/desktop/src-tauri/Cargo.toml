@@ -1,6 +1,6 @@
 [package]
 name = "bidifix-desktop"
-version = "0.1.4"
+version = "0.1.5"
 description = "BidiFix tray app: fix mixed Arabic and English text anywhere on Windows."
 authors = ["Islam Abdo"]
 license = "MIT"

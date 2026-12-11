@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-11
+
+### Added
+
+- Two distinct shortcuts: the main shortcut now converts keyboard-layout mistakes (Arabic/English) in place, and the second shortcut captures the selection and opens the fixer window with a before/after mixed-direction fix — nothing is pasted back into read-only surfaces like chat answers. The manual tray window keeps the full fix.
+
+### Fixed
+
+- npm `bidifix-core` TypeScript types now declare the named `initBidifix` export used in the README examples, and the CLI installer validates unknown flags.
+
 ## [0.1.4] - 2026-12-11
 
 ### Added

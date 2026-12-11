@@ -1,6 +1,6 @@
 {
   "name": "bidifix",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Download, verify and install BidiFix for Windows",
   "license": "MIT",
   "author": "Islam Abdo",
