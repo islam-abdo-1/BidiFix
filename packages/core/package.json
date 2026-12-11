@@ -1,0 +1,42 @@
+{
+  "name": "bidifix-core",
+  "version": "0.1.3",
+  "description": "WASM wrapper for the BidiFix core engine: repair mixed Arabic/English bidi text and wrong-keyboard-layout text, fully offline",
+  "license": "MIT",
+  "author": "Islam Abdo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/islam-abdo-1/BidiFix"
+  },
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./wasm/bidifix_wasm.js": "./wasm/bidifix_wasm.js",
+    "./wasm/bidifix_wasm_bg.wasm": "./wasm/bidifix_wasm_bg.wasm"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "wasm/bidifix_wasm.js",
+    "wasm/bidifix_wasm_bg.wasm",
+    "wasm/bidifix_wasm.d.ts",
+    "wasm/bidifix_wasm_bg.wasm.d.ts",
+    "README.md"
+  ],
+  "keywords": [
+    "arabic",
+    "rtl",
+    "bidi",
+    "unicode",
+    "wasm",
+    "text"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Common English typed on an Arabic keyboard layout is now recognized with a 10,000-word frequency dictionary (welcome, morning, goodbye, night, brought, nightclub), including the ambiguous Lam-Alef sequence (`b` key vs `g`+`h` keys). Short dictionary-only words require evidence from the rest of the line, so real Arabic words such as فهم (`til`), فشل (`tag`) and لغة (`gym`) are no longer flipped to English.
+- npm packages scaffolded under `packages/`: `bidifix-core` (the engine as WASM for Node.js and browsers) and `bidifix` (`npx bidifix` downloads the latest Windows installer, verifies its SHA-256 checksum, and launches it).
 - MSI bundle (`BidiFix.msi`) attached to every release, ready for Microsoft Store submission (see `docs/STORE.md`). Store delivery is trusted by Smart App Control without disabling protection.
 
 - Initial Rust workspace and the pure `bidifix-core` engine.

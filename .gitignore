@@ -25,6 +25,7 @@ Thumbs.db
 
 # Build outputs
 apps/playground/pkg/
+packages/core/wasm/
 *.exe
 *.msi
 *.msix
