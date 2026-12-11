@@ -25,7 +25,13 @@ App Control blocks until the SignPath-signed release is published (see
 2. Create a new app submission (Windows desktop app) and reserve the name
    **BidiFix**.
 3. Upload `BidiFix.msi` from the latest GitHub release as the installer
-   package.
+   package. EXE/MSI submissions take a **versioned HTTPS package URL**, not
+   a file upload, e.g.
+   `https://github.com/islam-abdo-1/BidiFix/releases/download/v0.1.3/BidiFix.msi`
+   with App type **MSI** and Architecture **x64**. Product types are not
+   convertible: if a draft was created as "MSIX or PWA app" by mistake,
+   delete the unpublished draft and re-reserve the name under
+   "EXE or MSI app".
 4. Fill the listing from the README: description, screenshots (use the
    website/demo visuals — real app screenshots after a manual test),
    privacy policy URL
