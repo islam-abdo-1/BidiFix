@@ -115,9 +115,15 @@ if they were app screenshots.
 ## Certification notes (paste into "Notes for certification")
 
 BidiFix is a local tray utility. It registers a global shortcut
-(Ctrl+Alt+F by default, changeable) and uses simulated copy/paste to fix
-the user's current selection in place, restoring the clipboard
-afterwards. It makes no network calls and collects no data. The MSI
-includes a standard uninstaller (Settings > Apps). Autostart at sign-in
-is enabled on first run and can be turned off in Settings; the app never
-starts elevated.
+(Ctrl+Alt+F by default, changeable in Settings) and uses simulated
+copy/paste to fix the user's current selection in place, restoring the
+clipboard afterwards. It makes no network calls and collects no data.
+The MSI includes a standard uninstaller (Settings > Apps). Autostart at
+sign-in is enabled on first run and can be turned off in Settings; the
+app never starts elevated, and no account or login is needed.
+
+To test: open Notepad, type or paste `lvpfh اثممخ`, select it, and press
+Ctrl+Alt+F — the selection should become `مرحبا hello` in place. The
+manual fixer and settings windows open from the tray icon (right-click).
+The MSI may install the Microsoft WebView2 Runtime via its bootstrapper
+if it is missing.
