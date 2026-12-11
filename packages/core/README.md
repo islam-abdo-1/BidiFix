@@ -65,3 +65,13 @@ stabilization with a single invisible mark when needed.
 ## License
 
 MIT. Source: https://github.com/islam-abdo-1/BidiFix
+
+## Publishing (maintainers)
+
+The `wasm/` folder is a build artifact (gitignored). Build it before
+packing or publishing:
+
+```sh
+wasm-pack build crates/bidifix-wasm --target web --release --out-dir ../../packages/core/wasm
+npm publish --access public
+```

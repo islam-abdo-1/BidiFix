@@ -17,7 +17,13 @@ const SETUP_URL = `https://github.com/${REPO}/releases/latest/download/${SETUP_N
 const SUMS_URL = `https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt`;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const KNOWN_FLAGS = new Set(["--help", "-h", "--version", "-v", "--dry-run", "--no-launch"]);
 const args = new Set(process.argv.slice(2));
+const unknownFlags = [...args].filter((flag) => !KNOWN_FLAGS.has(flag));
+if (unknownFlags.length > 0) {
+  console.error(`Unknown option(s): ${unknownFlags.join(", ")}. Run with --help for usage.`);
+  process.exit(1);
+}
 
 function pkgVersion() {
   try {
@@ -117,6 +123,10 @@ async function main() {
   }
 
   const child = spawn(dest, [], { detached: true, stdio: "ignore" });
+  child.on("error", (error) => {
+    console.error(`bidifix: could not launch the installer: ${error.message}`);
+    process.exit(1);
+  });
   child.unref();
   console.log("Installer launched. Follow the setup wizard to finish.");
 }

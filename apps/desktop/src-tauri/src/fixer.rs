@@ -5,12 +5,12 @@ use std::sync::atomic::Ordering;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use bidifix_core::fix;
+use bidifix_core::{fix, FixOptions};
 use tauri::{AppHandle, Manager};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_C, VK_V};
 
 use crate::input::{foreground_pid, own_window_active, send_ctrl, wait_for_release};
-use crate::{clipboard, settings, tray, AppState};
+use crate::{clipboard, tray, AppState};
 
 struct BusyGuard<'a>(&'a AppState);
 
@@ -20,14 +20,67 @@ impl Drop for BusyGuard<'_> {
     }
 }
 
-pub fn run_fix(app: &AppHandle) {
+/// Keyboard-layout conversion only, in place: the main shortcut.
+pub fn run_layout_fix(app: &AppHandle) {
+    run_fix_with(app, FixOptions::layout_only());
+}
+
+/// Capture the current selection without pasting anything back, then open
+/// the fixer window in mixed-direction mode so the user can read the
+/// before/after result in BidiFix and copy it from there. This is the
+/// second shortcut: it serves read-only surfaces like chat answers that
+/// cannot be edited in place.
+pub fn capture_and_open_mixed(app: &AppHandle) {
     let state = app.state::<AppState>();
     if state.busy.swap(true, Ordering::SeqCst) {
         return;
     }
     let _guard = BusyGuard(state.inner());
 
-    let config = state.snapshot();
+    if own_window_active() {
+        tray::show_fixer(app);
+        return;
+    }
+
+    let Some(origin) = foreground_pid() else {
+        tray::notify(app, "no-selection", "");
+        tray::open_fallback_with(app, None, "bidi");
+        return;
+    };
+
+    let snapshot = clipboard::snapshot();
+    let sequence = clipboard::sequence();
+
+    wait_for_release(900);
+    if foreground_pid() != Some(origin) {
+        restore(&snapshot);
+        tray::notify(app, "focus-changed", "");
+        tray::open_fallback_with(app, None, "bidi");
+        return;
+    }
+
+    let captured = if send_ctrl(VK_C) {
+        wait_for_text(sequence, 1500)
+    } else {
+        None
+    };
+    restore(&snapshot);
+
+    match captured {
+        Some(text) => tray::open_fallback_with(app, Some(text), "bidi"),
+        None => {
+            tray::notify(app, "no-selection", "");
+            tray::open_fallback_with(app, None, "bidi");
+        }
+    }
+}
+
+fn run_fix_with(app: &AppHandle, options: FixOptions) {
+    let state = app.state::<AppState>();
+    if state.busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _guard = BusyGuard(state.inner());
 
     if own_window_active() {
         tray::notify(app, "own-window", "");
@@ -61,7 +114,6 @@ pub fn run_fix(app: &AppHandle) {
         return;
     };
 
-    let options = settings::fix_options(&config);
     let result = match fix(&text, &options) {
         Ok(result) => result,
         Err(err) => {

@@ -90,15 +90,21 @@
     els.copy.disabled = true;
   }
 
+  let currentMode = "full";
+
   async function pullPending() {
     try {
-      const text = await call("take_fallback_text");
-      if (typeof text === "string" && text.length > 0) {
-        els.input.value = text;
-        updateCount();
-        setStatus("");
-        els.input.focus();
-        els.input.setSelectionRange(text.length, text.length);
+      const pending = await call("take_fallback_text");
+      if (pending && typeof pending.text === "string") {
+        currentMode = pending.text.length > 0 ? pending.mode || "full" : "full";
+        if (pending.text.length > 0) {
+          els.input.value = pending.text;
+          updateCount();
+          setStatus("");
+          els.input.focus();
+          els.input.setSelectionRange(pending.text.length, pending.text.length);
+          await runFix();
+        }
       }
     } catch {
       // The window still works with manual paste.
@@ -119,7 +125,7 @@
     setStatus("");
 
     try {
-      const data = await call("fix_text_input", { text });
+      const data = await call("fix_text_input", { text, mode: currentMode });
       els.output.value = data.text;
       renderChanges(data.report?.changes || []);
       els.copy.disabled = false;
@@ -153,6 +159,7 @@
     try {
       const text = await call("read_clipboard_text");
       if (typeof text === "string" && text.length > 0) {
+        currentMode = "full";
         els.input.value = text;
         updateCount();
         resetOutput();
@@ -164,6 +171,7 @@
   }
 
   function clearAll() {
+    currentMode = "full";
     els.input.value = "";
     updateCount();
     resetOutput();

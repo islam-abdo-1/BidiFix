@@ -25,7 +25,7 @@ anywhere.
 ## Options
 
 ```sh
-npx bidifix --dry-run     # print URLs + expected checksum, download nothing
+npx bidifix --dry-run     # print URLs + expected checksum (downloads only the checksum file)
 npx bidifix --no-launch   # download and verify only, do not launch
 npx bidifix --version
 npx bidifix --help

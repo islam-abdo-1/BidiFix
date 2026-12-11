@@ -40,6 +40,15 @@ pub struct FixOptions {
     pub base_direction: BaseDirection,
     /// Maximum number of Unicode scalar values accepted. Default: 200,000.
     pub max_chars: usize,
+    /// Repair text typed with the wrong keyboard layout (stage 2).
+    /// Default: `true`.
+    pub fix_layout: bool,
+    /// Reverse high-confidence visual-order Arabic runs (stage 3).
+    /// Default: `true`.
+    pub fix_visual_order: bool,
+    /// Stabilize paragraph direction for mixed text (stage 5).
+    /// Default: `true`.
+    pub fix_direction: bool,
 }
 
 impl Default for FixOptions {
@@ -48,6 +57,39 @@ impl Default for FixOptions {
             strictness: Strictness::default(),
             base_direction: BaseDirection::default(),
             max_chars: MAX_INPUT_CHARS,
+            fix_layout: true,
+            fix_visual_order: true,
+            fix_direction: true,
+        }
+    }
+}
+
+impl FixOptions {
+    /// Only the keyboard-layout repair: Arabic typed on an English layout
+    /// and English typed on an Arabic layout are converted back, in both
+    /// directions within one line. Visual order and paragraph direction
+    /// are left alone, so correctly typed mixed text is untouched.
+    pub fn layout_only() -> Self {
+        Self {
+            fix_visual_order: false,
+            fix_direction: false,
+            ..Self::default()
+        }
+    }
+
+    /// Only the mixed-direction repairs: visual-order Arabic runs are
+    /// reversed back and a paragraph direction mark is added where the
+    /// first strong character disagrees with the dominant direction.
+    /// Keyboard-layout conversion is left alone, so text that was typed
+    /// on the wrong layout stays as-is for the layout shortcut to fix.
+    ///
+    /// Normalization and spacing always run. Light strictness also
+    /// disables the visual-order and direction stages regardless of
+    /// these flags.
+    pub fn mixed_direction_only() -> Self {
+        Self {
+            fix_layout: false,
+            ..Self::default()
         }
     }
 }

@@ -120,9 +120,9 @@ fn bind_one(app: &AppHandle, text: &str, is_fallback: bool) -> Result<(), String
             let handle = handle.clone();
             std::thread::spawn(move || {
                 if is_fallback {
-                    crate::tray::open_fallback(&handle);
+                    crate::fixer::capture_and_open_mixed(&handle);
                 } else {
-                    crate::fixer::run_fix(&handle);
+                    crate::fixer::run_layout_fix(&handle);
                 }
             });
         })

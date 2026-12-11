@@ -145,7 +145,7 @@ pub fn fix_now(app: AppHandle) {
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(220));
-        fixer::run_fix(&handle);
+        fixer::run_layout_fix(&handle);
     });
 }
 
@@ -160,16 +160,23 @@ pub fn open_settings(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn take_fallback_text(state: State<'_, AppState>) -> Option<String> {
-    state.take_fallback_text()
+pub fn take_fallback_text(state: State<'_, AppState>) -> Option<crate::PendingFix> {
+    state.take_pending_fix()
 }
 
 #[tauri::command]
 pub fn fix_text_input(
     state: State<'_, AppState>,
     text: String,
+    mode: Option<String>,
 ) -> Result<FixResult, FixError> {
-    let options = settings::fix_options(&state.snapshot());
+    // "layout" is reserved for callers that want layout-only from the
+    // window; the UI sends "full"/"bidi". Unknown modes fall back to full.
+    let options = match mode.as_deref() {
+        Some("bidi") => bidifix_core::FixOptions::mixed_direction_only(),
+        Some("layout") => bidifix_core::FixOptions::layout_only(),
+        _ => settings::fix_options(&state.snapshot()),
+    };
     fix(&text, &options)
 }
 

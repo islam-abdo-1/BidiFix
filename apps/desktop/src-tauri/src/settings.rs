@@ -113,8 +113,10 @@ pub fn load(app: &AppHandle) -> Loaded {
 /// Repair hand-edited or outdated settings in place.
 ///
 /// The apps intentionally do not expose strictness or paragraph direction:
-/// the full fix (`Normal` + auto direction) is always used. Older settings
-/// files may still carry those fields, so they are pinned here.
+/// the manual window uses the full fix (`Normal` + auto direction), the
+/// main shortcut converts keyboard layout only, and the second shortcut
+/// captures the selection for a mixed-direction fix in the window. Older
+/// settings files may still carry those fields, so they are pinned here.
 pub fn normalize(settings: &mut Settings, warnings: &mut Vec<Warning>) {
     settings.strictness = Strictness::Normal;
     settings.base_direction = BaseDirection::Auto;
@@ -155,6 +157,7 @@ pub fn fix_options(settings: &Settings) -> FixOptions {
         strictness: settings.strictness,
         base_direction: settings.base_direction,
         max_chars: MAX_INPUT_CHARS,
+        ..FixOptions::default()
     }
 }
 

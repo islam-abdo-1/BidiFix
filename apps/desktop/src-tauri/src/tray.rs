@@ -9,7 +9,8 @@ use crate::settings::Language;
 use crate::{fixer, messages, AppState};
 
 struct Labels {
-    fix: &'static str,
+    fix_layout: &'static str,
+    fix_mixed: &'static str,
     fix_text: &'static str,
     settings: &'static str,
     quit: &'static str,
@@ -18,13 +19,15 @@ struct Labels {
 fn labels(language: Language) -> Labels {
     match language {
         Language::En => Labels {
-            fix: "Fix selection",
+            fix_layout: "Fix keyboard layout",
+            fix_mixed: "Fix mixed direction…",
             fix_text: "Fix text…",
             settings: "Settings…",
             quit: "Quit BidiFix",
         },
         Language::Ar => Labels {
-            fix: "إصلاح التحديد",
+            fix_layout: "إصلاح تخطيط لوحة المفاتيح",
+            fix_mixed: "إصلاح اتجاه النص المختلط…",
             fix_text: "إصلاح نص…",
             settings: "الإعدادات…",
             quit: "خروج من BidiFix",
@@ -48,7 +51,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "fix" => {
                 let handle = app.clone();
-                std::thread::spawn(move || fixer::run_fix(&handle));
+                std::thread::spawn(move || fixer::run_layout_fix(&handle));
+            }
+            "mixed" => {
+                let handle = app.clone();
+                std::thread::spawn(move || fixer::capture_and_open_mixed(&handle));
             }
             "fallback" => {
                 let handle = app.clone();
@@ -66,7 +73,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             } = event
             {
                 let handle = tray.app_handle().clone();
-                std::thread::spawn(move || fixer::run_fix(&handle));
+                std::thread::spawn(move || fixer::run_layout_fix(&handle));
             }
         })
         .build(app)?;
@@ -94,12 +101,20 @@ pub fn show_settings(app: &AppHandle) {
 
 /// Read the clipboard, then show the manual fixer window.
 pub fn open_fallback(app: &AppHandle) {
-    let text = crate::clipboard::read_text();
+    open_fallback_with(app, crate::clipboard::read_text(), "full");
+}
+
+/// Show the fixer window with pending text and the fix mode it should run.
+pub fn open_fallback_with(app: &AppHandle, text: Option<String>, mode: &str) {
     {
         let state = app.state::<AppState>();
-        state.set_fallback_text(text);
+        state.set_pending_fix(text, mode);
     }
+    show_fixer(app);
+}
 
+/// Show the fixer window without changing its pending text or contents.
+pub fn show_fixer(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("fixer") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -158,14 +173,21 @@ fn menu_for(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
     let settings = crate::read_settings(app);
 
     let mut builder = MenuBuilder::new(app);
-    let fix_item = menu_item(app, "fix", text.fix, accelerator_for(&settings.shortcut))?;
-    builder = builder.item(&fix_item);
-    let fallback_item = menu_item(
+    let fix_item = menu_item(
         app,
-        "fallback",
-        text.fix_text,
+        "fix",
+        text.fix_layout,
+        accelerator_for(&settings.shortcut),
+    )?;
+    builder = builder.item(&fix_item);
+    let mixed_item = menu_item(
+        app,
+        "mixed",
+        text.fix_mixed,
         accelerator_for(&settings.fallback_shortcut),
     )?;
+    builder = builder.item(&mixed_item);
+    let fallback_item = menu_item(app, "fallback", text.fix_text, None)?;
     builder = builder.item(&fallback_item);
 
     builder

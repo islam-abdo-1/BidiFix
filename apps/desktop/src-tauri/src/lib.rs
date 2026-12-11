@@ -19,16 +19,25 @@ mod tray;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
+use serde::Serialize;
 use tauri::Manager;
 
 use settings::{Settings, Warning};
+
+/// Text handed to the fixer window, with the fix mode it should run.
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingFix {
+    pub text: String,
+    /// `"full"` or `"bidi"`.
+    pub mode: String,
+}
 
 pub struct AppState {
     settings: Mutex<Settings>,
     warnings: Mutex<Vec<Warning>>,
     bound_main: Mutex<Option<String>>,
     bound_fallback: Mutex<Option<String>>,
-    fallback_text: Mutex<Option<String>>,
+    pending_fix: Mutex<Option<PendingFix>>,
     pub busy: AtomicBool,
     pub capturing: AtomicBool,
 }
@@ -40,7 +49,7 @@ impl AppState {
             warnings: Mutex::new(Vec::new()),
             bound_main: Mutex::new(None),
             bound_fallback: Mutex::new(None),
-            fallback_text: Mutex::new(None),
+            pending_fix: Mutex::new(None),
             busy: AtomicBool::new(false),
             capturing: AtomicBool::new(false),
         }
@@ -87,15 +96,19 @@ impl AppState {
         }
     }
 
-    pub fn set_fallback_text(&self, text: Option<String>) {
-        match self.fallback_text.lock() {
-            Ok(mut guard) => *guard = text,
-            Err(poison) => *poison.into_inner() = text,
+    pub fn set_pending_fix(&self, text: Option<String>, mode: &str) {
+        let pending = PendingFix {
+            text: text.unwrap_or_default(),
+            mode: mode.to_string(),
+        };
+        match self.pending_fix.lock() {
+            Ok(mut guard) => *guard = Some(pending),
+            Err(poison) => *poison.into_inner() = Some(pending),
         }
     }
 
-    pub fn take_fallback_text(&self) -> Option<String> {
-        let mut guard = match self.fallback_text.lock() {
+    pub fn take_pending_fix(&self) -> Option<PendingFix> {
+        let mut guard = match self.pending_fix.lock() {
             Ok(guard) => guard,
             Err(poison) => poison.into_inner(),
         };
