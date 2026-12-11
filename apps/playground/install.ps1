@@ -10,16 +10,20 @@ Write-Host 'Downloading BidiFix...' -ForegroundColor Cyan
 Invoke-WebRequest -Uri $downloadUrl -OutFile $installer
 
 try {
-    $sums = (Invoke-WebRequest -Uri "$releaseBase/SHA256SUMS.txt" -UseBasicParsing).Content
+    $raw = (Invoke-WebRequest -Uri "$releaseBase/SHA256SUMS.txt" -UseBasicParsing).Content
+    $sums = if ($raw -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw) } else { [string]$raw }
     $expected = ($sums -split "`n" |
         Where-Object { $_ -match 'BidiFix-setup\.exe' } |
         ForEach-Object { ($_ -split '\s+')[0] } |
         Select-Object -First 1)
+    if (-not $expected) {
+        throw "SHA256SUMS.txt did not list BidiFix-setup.exe"
+    }
     $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($expected -and $actual -eq $expected.Trim().ToLowerInvariant()) {
+    if ($actual -eq $expected.Trim().ToLowerInvariant()) {
         Write-Host "Checksum verified: $actual" -ForegroundColor Green
     }
-    elseif ($expected) {
+    else {
         throw "Checksum mismatch (expected $expected, got $actual). The download was corrupted; please run the command again."
     }
 }
