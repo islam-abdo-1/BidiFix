@@ -221,7 +221,9 @@
   }
 
   function kindLabel(kind) {
-    return tr(`kind.${kind}`);
+    const table = STRINGS[language] || STRINGS.en;
+    const label = table.kind?.[kind] || STRINGS.en.kind?.[kind];
+    return label || kind;
   }
 
   window.BidiFixI18n = { setLang, tr, applyStatic, kindLabel };

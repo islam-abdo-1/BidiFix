@@ -89,18 +89,19 @@ Chrome أو VS Code أو WhatsApp Web أو PDF أو محادثات الذكاء 
 منع تطبيق ما اللصق، يفتح اختصار احتياطي نافذة الإصلاح اليدوي بدلًا من
 ذلك.
 
-## Screenshots to capture (in the desktop app)
+## Screenshots (prepared)
 
-Capture at 1366 × 768 or higher, after a local manual test:
+Rendered from the actual desktop UI at 1366 × 768:
 
-1. Settings window (English) showing shortcuts and toggles.
-2. Manual fixer window with broken text in the "Before" pane.
-3. The same window after fixing, with the change report chips visible.
-4. A mixed Arabic/English paragraph fixed inside Word or VS Code.
-5. Optional: Arabic (RTL) settings window.
+- `assets/store/screenshots/store-1-settings-en.png` — settings window (EN)
+- `assets/store/screenshots/store-2-fixer.png` — manual fixer after fixing
+  `lvpfh اثممخ` → `مرحبا hello`, with the change report
+- `assets/store/screenshots/store-3-settings-ar.png` — settings window (AR, RTL)
 
-Until real screenshots exist, do not substitute website illustrations as
-if they were app screenshots.
+Store logos:
+
+- `assets/store/box-art-1080.png` — required 1:1 box art (1080 × 1080)
+- `assets/store/poster-720x1080.png` — optional 2:3 poster art
 
 ## Age rating questionnaire (suggested answers)
 
