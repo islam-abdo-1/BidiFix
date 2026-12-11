@@ -22,6 +22,8 @@ export function fix(text: string, strictness?: Strictness): FixResult;
  * Initialize the WASM engine. In Node.js pass the wasm bytes or URL; in a
  * browser serving the wasm asset next to the module, omit the argument.
  */
-export default function initBidifix(
+export function initBidifix(
   input?: BufferSource | URL | RequestInfo | Response,
 ): Promise<void>;
+
+export default initBidifix;

@@ -6,7 +6,7 @@
   "author": "Islam Abdo",
   "repository": {
     "type": "git",
-    "url": "https://github.com/islam-abdo-1/BidiFix"
+    "url": "git+https://github.com/islam-abdo-1/BidiFix.git"
   },
   "type": "module",
   "main": "index.js",
