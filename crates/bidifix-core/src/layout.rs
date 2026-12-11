@@ -266,24 +266,43 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
             }
         }
         Script::Arabic => {
-            push_candidate(
-                &mut candidates,
-                token,
-                map_arabic_to_latin(token, true),
-                Direction::ToLatin,
-                false,
-                info.mapped,
-                hint,
-            );
-            push_candidate(
-                &mut candidates,
-                token,
-                map_arabic_to_latin(&reverse_graphemes(token), true),
-                Direction::ToLatin,
-                false,
-                info.mapped,
-                hint,
-            );
+            let forward = arabic_to_latin_variants(token);
+            let forward_best = forward
+                .iter()
+                .filter(|variant| is_valid_latin_candidate(variant))
+                .map(|variant| english_score(variant))
+                .max()
+                .unwrap_or(0);
+
+            for variant in forward {
+                push_candidate(
+                    &mut candidates,
+                    token,
+                    variant,
+                    Direction::ToLatin,
+                    false,
+                    info.mapped,
+                    hint,
+                );
+            }
+
+            // A visually reversed token only wins when the forward reading is
+            // not already a real English word. Without this guard pairs such
+            // as saw/was and part/trap would flip in the wrong direction.
+            if forward_best < 100 {
+                for variant in arabic_to_latin_variants(&reverse_graphemes(token)) {
+                    push_candidate(
+                        &mut candidates,
+                        token,
+                        variant,
+                        Direction::ToLatin,
+                        false,
+                        info.mapped,
+                        hint,
+                    );
+                }
+            }
+
             if info.mapped >= 3 && source_score < SOURCE_KEEP - 10 {
                 push_candidate(
                     &mut candidates,
@@ -346,6 +365,10 @@ fn push_candidate(
         return;
     }
 
+    if direction == Direction::ToLatin && !same_script && !is_valid_latin_candidate(&text) {
+        return;
+    }
+
     let Some(score) = script_score(&text) else {
         return;
     };
@@ -354,10 +377,18 @@ fn push_candidate(
         if mapped < 3 || score < SAME_SCRIPT_CONFIDENT {
             return;
         }
-    } else if mapped < 3 && hint != Some(direction) {
+    } else {
+        let lowered = text.to_ascii_lowercase();
+        let short_allowed = direction == Direction::ToLatin
+            && mapped == 2
+            && SAFE_SHORT_EN.contains(&lowered.as_str());
+
         // Two- and three-key words are ambiguous (`td`, `ls`, `id`). Only
-        // convert them when the rest of the line already points one way.
-        return;
+        // convert them when the rest of the line already points one way or
+        // the result is one of the common short words people type alone.
+        if mapped < 3 && hint != Some(direction) && !short_allowed {
+            return;
+        }
     }
 
     candidates.push(Candidate {
@@ -394,6 +425,33 @@ fn has_inner_upper(text: &str) -> bool {
     chars.any(|ch| ch.is_ascii_uppercase())
 }
 
+/// A Latin candidate is only plausible when its core is alphabetic. Arabic
+/// letters such as `ك` map to `;`, so a dictionary hit that ignores those
+/// characters would accept arbitrary Arabic words by accident.
+fn is_valid_latin_candidate(text: &str) -> bool {
+    let trimmed = text.trim_end_matches(|ch| matches!(ch, '.' | ',' | '!' | '?'));
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let mut chars = trimmed.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+
+    let mut last = first;
+    for ch in chars {
+        if !ch.is_ascii_alphabetic() && ch != '\'' {
+            return false;
+        }
+        last = ch;
+    }
+    last.is_ascii_alphabetic()
+}
+
 fn reverse_graphemes(text: &str) -> String {
     text.graphemes(true).rev().collect()
 }
@@ -407,6 +465,13 @@ const CROSS_SCRIPT_DELTA: i32 = 45;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
+
+/// Short words whose Arabic-layout form is not a common Arabic word, so they
+/// can be repaired even when they appear on their own.
+const SAFE_SHORT_EN: &[&str] = &[
+    "no", "ok", "is", "my", "do", "go", "in", "it", "we", "he", "me", "up", "us", "or", "on",
+    "so",
+];
 
 fn is_indented_code(line: &str) -> bool {
     line.starts_with("    ") || line.starts_with('\t')
@@ -624,36 +689,77 @@ fn map_latin_to_arabic(text: &str) -> String {
     out
 }
 
-fn map_arabic_to_latin(text: &str, ligature: bool) -> String {
+/// Expand the ambiguous Arabic sequence `لا`.
+///
+/// The English `b` key produces `لا`, but so do the separate `g` and `h`
+/// keys. Both readings are kept so words such as `brought`, `night` and
+/// `nightclub` can be scored correctly instead of being truncated to
+/// `broubt` or `nibtclub`.
+fn arabic_to_latin_variants(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
-    let mut out = String::with_capacity(text.len());
+    let mut variants = vec![String::new()];
     let mut index = 0usize;
 
     while index < chars.len() {
-        if ligature && index + 1 < chars.len() {
-            let pair = (chars[index], chars[index + 1]);
-            let latin = match pair {
-                ('ل', 'ا') => Some('b'),
-                ('ل', 'أ') => Some('G'),
-                ('ل', 'إ') => Some('T'),
-                ('ل', 'آ') => Some('B'),
-                _ => None,
-            };
-            if let Some(latin) = latin {
-                out.push(latin);
-                index += 2;
-                continue;
+        if chars[index] == 'ل' && index + 1 < chars.len() {
+            match chars[index + 1] {
+                'ا' => {
+                    let mut expanded = Vec::with_capacity(variants.len() * 2);
+                    for mut variant in variants {
+                        let mut with_b = variant.clone();
+                        with_b.push('b');
+                        expanded.push(with_b);
+                        variant.push_str("gh");
+                        expanded.push(variant);
+                    }
+                    variants = expanded;
+                    if variants.len() > 64 {
+                        variants.truncate(64);
+                    }
+                    index += 2;
+                    continue;
+                }
+                'أ' => {
+                    for variant in &mut variants {
+                        variant.push('G');
+                    }
+                    index += 2;
+                    continue;
+                }
+                'إ' => {
+                    for variant in &mut variants {
+                        variant.push('T');
+                    }
+                    index += 2;
+                    continue;
+                }
+                'آ' => {
+                    for variant in &mut variants {
+                        variant.push('B');
+                    }
+                    index += 2;
+                    continue;
+                }
+                _ => {}
             }
         }
 
         match latin_for_arabic(chars[index]) {
-            Some(latin) => out.push(latin),
-            None => out.push(chars[index]),
+            Some(latin) => {
+                for variant in &mut variants {
+                    variant.push(latin);
+                }
+            }
+            None => {
+                for variant in &mut variants {
+                    variant.push(chars[index]);
+                }
+            }
         }
         index += 1;
     }
 
-    out
+    variants
 }
 
 fn best_latin_to_arabic(text: &str) -> (String, i32) {
@@ -672,10 +778,13 @@ fn best_latin_to_arabic(text: &str) -> (String, i32) {
 }
 
 fn best_arabic_to_latin(text: &str) -> (String, i32) {
-    let mut best = map_arabic_to_latin(text, true);
-    let mut best_score = english_score(&best);
+    let mut best = text.to_string();
+    let mut best_score = 0i32;
 
-    for variant in arabic_variants(text) {
+    for variant in arabic_to_latin_variants(text) {
+        if !is_valid_latin_candidate(&variant) {
+            continue;
+        }
         let score = english_score(&variant);
         if score > best_score {
             best = variant;
@@ -712,13 +821,6 @@ fn latin_variants(text: &str) -> Vec<String> {
     }
 
     variants
-}
-
-fn arabic_variants(text: &str) -> Vec<String> {
-    if !text.contains("لا") && !text.contains("لأ") && !text.contains("لإ") && !text.contains("لآ") {
-        return Vec::new();
-    }
-    vec![map_arabic_to_latin(text, false)]
 }
 
 fn has_latin_vowel(ch: char) -> bool {
@@ -996,6 +1098,11 @@ fn is_ar_bigram(a: char, b: char) -> bool {
     )
 }
 
+/// Curated short words above, plus the 10,000 most frequent English words in
+/// `data/english.txt` (derived from the MIT-licensed FrequencyWords list by
+/// Hermit Dave, https://github.com/hermitdave/FrequencyWords). The larger
+/// dictionary is what makes Arabic-layout English such as `صثمؤخةث`
+/// (welcome) recognizable as English instead of gibberish.
 static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     const WORDS: &[&str] = &[
         "a",
@@ -1281,7 +1388,16 @@ static EN_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "you",
         "your",
     ];
-    WORDS.iter().copied().collect()
+    WORDS
+        .iter()
+        .copied()
+        .chain(
+            include_str!("../data/english.txt")
+                .lines()
+                .map(str::trim)
+                .filter(|word| !word.is_empty()),
+        )
+        .collect()
 });
 
 #[cfg(test)]
@@ -1313,6 +1429,32 @@ mod tests {
     #[test]
     fn repairs_english_typed_on_an_arabic_layout() {
         assert_eq!(run("اثممخ صخقمي"), "hello world");
+        assert_eq!(run("صثمؤخةث"), "welcome");
+        assert_eq!(run("ةخقىهىل"), "morning");
+        assert_eq!(run("لخخيلاغث"), "goodbye");
+        assert_eq!(run("ىهلاف"), "night");
+        assert_eq!(run("لاقخعلاف"), "brought");
+        assert_eq!(run("ىهلافؤمعلا"), "nightclub");
+    }
+
+    #[test]
+    fn repairs_short_english_words_typed_on_an_arabic_layout() {
+        assert_eq!(run("ىخ"), "no");
+        assert_eq!(run("خن"), "ok");
+        assert_eq!(run("هس"), "is");
+        assert_eq!(run("ةغ"), "my");
+    }
+
+    #[test]
+    fn prefers_a_forward_english_word_over_its_reverse() {
+        assert_eq!(run("سشص"), "saw");
+        assert_eq!(run("حشقف"), "part");
+    }
+
+    #[test]
+    fn leaves_ambiguous_arabic_words_alone() {
+        assert_eq!(run("لغة"), "لغة");
+        assert_eq!(run("يتم"), "يتم");
     }
 
     #[test]
