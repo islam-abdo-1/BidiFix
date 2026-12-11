@@ -84,16 +84,14 @@ pub fn bind_all(app: &AppHandle, main: &str, fallback: &str) -> Vec<String> {
     let mut bound_main = None;
     let mut bound_fallback = None;
 
-    if let Err(err) = bind_one(app, main, false) {
-        warnings.push(format!("{main}: {err}"));
-    } else {
-        bound_main = Some(main.to_string());
+    match bind_one(app, main, false) {
+        Ok(canonical) => bound_main = Some(canonical),
+        Err(err) => warnings.push(format!("{main}: {err}")),
     }
 
-    if let Err(err) = bind_one(app, fallback, true) {
-        warnings.push(format!("{fallback}: {err}"));
-    } else {
-        bound_fallback = Some(fallback.to_string());
+    match bind_one(app, fallback, true) {
+        Ok(canonical) => bound_fallback = Some(canonical),
+        Err(err) => warnings.push(format!("{fallback}: {err}")),
     }
 
     app.state::<crate::AppState>()
@@ -102,8 +100,9 @@ pub fn bind_all(app: &AppHandle, main: &str, fallback: &str) -> Vec<String> {
     warnings
 }
 
-fn bind_one(app: &AppHandle, text: &str, is_fallback: bool) -> Result<(), String> {
+fn bind_one(app: &AppHandle, text: &str, is_fallback: bool) -> Result<String, String> {
     let hotkey = parse(text)?;
+    let canonical = hotkey.text.clone();
     let handle = app.clone();
     app.global_shortcut()
         .on_shortcut(hotkey.shortcut, move |_app, _shortcut, event| {
@@ -132,7 +131,8 @@ fn bind_one(app: &AppHandle, text: &str, is_fallback: bool) -> Result<(), String
                 }
             });
         })
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?;
+    Ok(canonical)
 }
 
 fn key_from_token(token: &str) -> Result<Code, String> {

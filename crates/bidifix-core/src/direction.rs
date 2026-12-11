@@ -311,6 +311,15 @@ fn mirror_open(closer: char) -> char {
     }
 }
 
+fn mirror_close(opener: char) -> char {
+    match opener {
+        '(' => ')',
+        '[' => ']',
+        '{' => '}',
+        other => other,
+    }
+}
+
 fn swap_reversed_pairs_in_line(line: &str, mask: &[bool], swaps: &mut usize) -> String {
     let mut chars: Vec<char> = line.chars().collect();
     let protected: Vec<bool> = line
@@ -370,6 +379,7 @@ fn reversed_pair_end(
         }
     }
 
+    let closer = mirror_close(opener);
     let mut rtl = 0usize;
     let mut ltr = 0usize;
     let mut index = start + 1;
@@ -378,7 +388,13 @@ fn reversed_pair_end(
             return None;
         }
         let ch = chars[index];
-        if ch == opener {
+        // The mirrored opener normally ends the segment. Some visual-order
+        // copies instead end with the closer itself (`)…)` typed by eye):
+        // when that closer is the last non-space character of the line,
+        // swapping the stray leading closer to an opener balances the pair.
+        let trailing_closer_end = ch == closer
+            && chars[index + 1..].iter().all(|next| next.is_whitespace());
+        if ch == opener || trailing_closer_end {
             let next_is_word = chars
                 .get(index + 1)
                 .is_some_and(|next| next.is_alphanumeric());

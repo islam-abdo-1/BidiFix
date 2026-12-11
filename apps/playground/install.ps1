@@ -42,11 +42,11 @@ catch {
     Write-Host 'Windows blocked the installer before it could start.' -ForegroundColor Yellow
     Write-Host 'The file is the genuine release download (checksum verified above), but it is not code-signed yet.'
     Write-Host 'On PCs with Smart App Control turned on (Windows Security > App & browser control), Windows refuses to run unsigned installers.'
+    Write-Host 'Do NOT turn Smart App Control off for this: Microsoft does not let you turn it back on without resetting Windows.'
     Write-Host ''
-    Write-Host 'Your options:'
-    Write-Host '1) Turn Smart App Control off (same settings page), then run the install command again.'
-    Write-Host '   Warning: Microsoft does not let you turn Smart App Control back on without resetting Windows.'
-    Write-Host '2) Wait for the signed build.'
+    Write-Host 'On such a PC, install BidiFix from the Microsoft Store instead (signed by the Store, auto-updates):'
+    Write-Host '  https://apps.microsoft.com/detail/9PJP303M1GLQ'
+    Write-Host 'This direct download works on PCs without Smart App Control.'
     Write-Host ''
     Write-Host "Downloaded file: $installer"
 }

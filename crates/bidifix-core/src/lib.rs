@@ -70,6 +70,13 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
     }
     if options.fix_layout {
         text = layout::repair(&text, options, &mut report);
+        // Wrong-layout text can hide a bracket inside a token (`]` and `[`
+        // are layout keys), which blocks the pre-layout bracket scan. Once
+        // layout has converted those keys to letters, scan once more; for
+        // already-logical pairs this second pass changes nothing.
+        if options.fix_reversed_brackets && options.strictness != Strictness::Light {
+            text = direction::fix_reversed_brackets(&text, &mut report);
+        }
     }
     if options.fix_visual_order && options.strictness != Strictness::Light {
         text = visual::repair(&text, &mut report);
@@ -313,5 +320,35 @@ mod tests {
         // A comma inside a vowel-less wrong-layout run is a layout key,
         // not punctuation: the token must not be split.
         assert_eq!(run_with("qwrk,zx", &options), "qwrk,zx");
+    }
+
+    #[test]
+    fn layout_converts_hint_backed_names_on_arabic_layout() {
+        let options = FixOptions::layout_only();
+        // "islam abdo" typed with the Arabic layout active: the first
+        // token is a dictionary word and hints the line ToLatin, the
+        // name token only converts through the name tier.
+        assert_eq!(run_with("هسمشة شلايخ", &options), "islam abdo");
+        // Standalone, without a line hint, the same token stays Arabic.
+        assert_eq!(run_with("شلايخ", &options), "شلايخ");
+        // Correct Arabic next to a converted name is protected by the
+        // common-word list and never flips.
+        assert_eq!(run_with("هسمشة مرحبا", &options), "islam مرحبا");
+        assert_eq!(run_with("مشابه", &options), "مشابه");
+    }
+
+    #[test]
+    fn reversed_brackets_survive_wrong_layout_tokens() {
+        let options = FixOptions::default();
+        // `]` inside the last token is a layout key (د), not a bracket:
+        // the pair only becomes visible to the bracket scan after layout.
+        assert_eq!(
+            run_with(")hgsghl ugd;l dh hsghl uf]i)", &options),
+            "(السلام عليكم يا اسلام عبده)"
+        );
+        assert_eq!(
+            run_with(")hgsghl ugd;l dh hsghl uf]i(", &options),
+            "(السلام عليكم يا اسلام عبده)"
+        );
     }
 }

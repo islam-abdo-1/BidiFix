@@ -221,6 +221,9 @@ pub fn run() {
 
             let bind_warnings =
                 hotkey::bind_all(&handle, &config.shortcut, &config.fallback_shortcut);
+            for detail in &bind_warnings {
+                log_line(&format!("shortcut bind failed: {detail}"));
+            }
             let shortcut_failed = !bind_warnings.is_empty();
             warnings.extend(
                 bind_warnings

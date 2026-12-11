@@ -264,6 +264,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 false,
                 info.mapped,
                 hint,
+                false,
             );
             push_candidate(
                 &mut candidates,
@@ -273,6 +274,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 false,
                 info.mapped,
                 hint,
+                false,
             );
             // A Latin word copied from a visual-order source may have its
             // letters reversed. Only accept a real dictionary word, and
@@ -287,6 +289,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                     true,
                     info.mapped,
                     hint,
+                    false,
                 );
             }
         }
@@ -294,10 +297,10 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
             let forward = arabic_to_latin_variants(token);
             let forward_is_word = forward
                 .iter()
-                .filter(|variant| is_valid_latin_candidate(variant))
-                .any(|variant| is_dictionary_word(variant));
+                .filter(|variant| is_valid_latin_candidate(&variant.0))
+                .any(|variant| is_dictionary_word(&variant.0));
 
-            for variant in forward {
+            for (variant, used_gh) in forward {
                 push_candidate(
                     &mut candidates,
                     token,
@@ -306,6 +309,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                     false,
                     info.mapped,
                     hint,
+                    used_gh,
                 );
             }
 
@@ -313,7 +317,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
             // not already a dictionary word. Without this guard pairs such
             // as saw/was and part/trap would flip in the wrong direction.
             if !forward_is_word {
-                for variant in arabic_to_latin_variants(&reverse_graphemes(token)) {
+                for (variant, used_gh) in arabic_to_latin_variants(&reverse_graphemes(token)) {
                     push_candidate(
                         &mut candidates,
                         token,
@@ -322,6 +326,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                         false,
                         info.mapped,
                         hint,
+                        used_gh,
                     );
                 }
             }
@@ -342,6 +347,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                     true,
                     info.mapped,
                     hint,
+                    false,
                 );
             }
         }
@@ -363,8 +369,27 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
     // convert and every inflected or uncommon Arabic word stays behind.
     // Words that already look correct in their own script were returned
     // above, so the relaxed gate only ever sees words scoring low as-is.
+    //
+    // Names are the extreme case: a transliterated name (عبده read as
+    // abdo) is in no dictionary and scores ~20, so even the hint tier
+    // rejects it while its neighbour (islam, dictionary 128) converts.
+    // When the whole line already points ToLatin, a 5+-key token whose
+    // Arabic reading scores low, converting to a plausible vowel-bearing
+    // Latin candidate, is a name on the wrong layout, not Arabic prose.
+    let name_hint = !best.same_script
+        && hint == Some(Direction::ToLatin)
+        && best.direction == Direction::ToLatin
+        && info.mapped >= 5
+        && source_score < SOURCE_CONFIDENT
+        && is_valid_latin_candidate(&best.text)
+        && best
+            .text
+            .chars()
+            .any(|ch| matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y'));
     let (required_score, required_delta) = if best.same_script {
         (SAME_SCRIPT_CONFIDENT, SAME_SCRIPT_DELTA)
+    } else if name_hint {
+        (NAME_HINT_CONVERT_CONFIDENT, NAME_HINT_CROSS_SCRIPT_DELTA)
     } else if hint == Some(best.direction) {
         (HINT_CONVERT_CONFIDENT, HINT_CROSS_SCRIPT_DELTA)
     } else {
@@ -392,6 +417,7 @@ fn push_candidate(
     same_script: bool,
     mapped: usize,
     hint: Option<Direction>,
+    gh_expanded: bool,
 ) {
     if text == token {
         return;
@@ -401,8 +427,15 @@ fn push_candidate(
         return;
     }
 
-    let Some(score) = script_score(&text) else {
+    let Some(raw_score) = script_score(&text) else {
         return;
+    };
+    // Prefer the single-key `b` reading of `لا` over the two-key `gh`
+    // reading unless a dictionary score overwhelms the difference.
+    let score = if gh_expanded {
+        raw_score - GH_VARIANT_PENALTY
+    } else {
+        raw_score
     };
 
     if same_script {
@@ -544,6 +577,13 @@ const CROSS_SCRIPT_DELTA: i32 = 45;
 /// at this candidate's direction.
 const HINT_CONVERT_CONFIDENT: i32 = 25;
 const HINT_CROSS_SCRIPT_DELTA: i32 = 20;
+/// Name tier: hint-backed ToLatin transliteration of a 5+-key token that
+/// scores low as Arabic. Names live in no dictionary, so the bar is a
+/// plausible vowel-bearing Latin candidate rather than a strong score.
+const NAME_HINT_CONVERT_CONFIDENT: i32 = 20;
+const NAME_HINT_CROSS_SCRIPT_DELTA: i32 = 8;
+/// Score penalty for reading `لا` as `gh` instead of the single `b` key.
+const GH_VARIANT_PENALTY: i32 = 5;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
@@ -774,12 +814,17 @@ fn map_arabic_to_latin_single_pass(text: &str) -> String {
 /// keys. Both readings are kept so words such as `brought`, `night` and
 /// `nightclub` can be scored correctly instead of being truncated to
 /// `broubt` or `nibtclub`.
-fn arabic_to_latin_variants(text: &str) -> Vec<String> {
+fn arabic_to_latin_variants(text: &str) -> Vec<(String, bool)> {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() > 64 {
-        return vec![map_arabic_to_latin_single_pass(text)];
+        return vec![(map_arabic_to_latin_single_pass(text), false)];
     }
-    let mut variants = vec![String::new()];
+    // Each variant carries a flag: did it read a `لا` as `gh` (the two-key
+    // reading) rather than the single `b` key? The `gh` reading earns a
+    // small score penalty in push_candidate so the common `b` reading wins
+    // ties (عبده as abdo, not aghdo), while real `gh` dictionary words
+    // (night, brought) still win by their dictionary score.
+    let mut variants = vec![(String::new(), false)];
     let mut index = 0usize;
 
     while index < chars.len() {
@@ -787,12 +832,12 @@ fn arabic_to_latin_variants(text: &str) -> Vec<String> {
             match chars[index + 1] {
                 'ا' => {
                     let mut expanded = Vec::with_capacity(variants.len() * 2);
-                    for mut variant in variants {
+                    for (mut variant, used_gh) in variants {
                         let mut with_b = variant.clone();
                         with_b.push('b');
-                        expanded.push(with_b);
+                        expanded.push((with_b, used_gh));
                         variant.push_str("gh");
-                        expanded.push(variant);
+                        expanded.push((variant, true));
                     }
                     variants = expanded;
                     if variants.len() > 64 {
@@ -802,21 +847,21 @@ fn arabic_to_latin_variants(text: &str) -> Vec<String> {
                     continue;
                 }
                 'أ' => {
-                    for variant in &mut variants {
+                    for (variant, _) in &mut variants {
                         variant.push('G');
                     }
                     index += 2;
                     continue;
                 }
                 'إ' => {
-                    for variant in &mut variants {
+                    for (variant, _) in &mut variants {
                         variant.push('T');
                     }
                     index += 2;
                     continue;
                 }
                 'آ' => {
-                    for variant in &mut variants {
+                    for (variant, _) in &mut variants {
                         variant.push('B');
                     }
                     index += 2;
@@ -828,12 +873,12 @@ fn arabic_to_latin_variants(text: &str) -> Vec<String> {
 
         match latin_for_arabic(chars[index]) {
             Some(latin) => {
-                for variant in &mut variants {
+                for (variant, _) in &mut variants {
                     variant.push(latin);
                 }
             }
             None => {
-                for variant in &mut variants {
+                for (variant, _) in &mut variants {
                     variant.push(chars[index]);
                 }
             }
@@ -863,11 +908,11 @@ fn best_arabic_to_latin(text: &str) -> (String, i32) {
     let mut best = text.to_string();
     let mut best_score = 0i32;
 
-    for variant in arabic_to_latin_variants(text) {
+    for (variant, used_gh) in arabic_to_latin_variants(text) {
         if !is_valid_latin_candidate(&variant) {
             continue;
         }
-        let score = english_score(&variant);
+        let score = english_score(&variant) - if used_gh { GH_VARIANT_PENALTY } else { 0 };
         if score > best_score {
             best = variant;
             best_score = score;

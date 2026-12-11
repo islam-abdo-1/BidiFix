@@ -60,7 +60,8 @@
         "settings-corrupt": "The settings file was unreadable, so defaults were loaded.",
         "config-path": "The settings folder is unavailable. Changes will not persist.",
         "autostart-failed": "Windows could not update the startup entry:",
-        "tray-failed": "The system tray icon could not be created. See bidifix.log in the settings folder."
+        "tray-failed": "The system tray icon could not be created. See bidifix.log in the settings folder.",
+        "shortcuts-reset": "The old Ctrl+D / Ctrl+S defaults were replaced with Ctrl+Alt+F / Ctrl+Alt+Shift+F because they collide with browser and save shortcuts. Change them any time below."
       },
       fixerEyebrow: "Manual fixer",
       fixerTitle: "Paste text. Fix it. Copy it.",
@@ -154,7 +155,8 @@
         "settings-corrupt": "تعذّرت قراءة ملف الإعدادات، فتم تحميل الإعدادات الافتراضية.",
         "config-path": "مجلد الإعدادات غير متاح. لن تُحفظ التغييرات.",
         "autostart-failed": "لم يستطع Windows تحديث إدخال بدء التشغيل:",
-        "tray-failed": "تعذّر إنشاء أيقونة شريط المهام. راجع bidifix.log في مجلد الإعدادات."
+        "tray-failed": "تعذّر إنشاء أيقونة شريط المهام. راجع bidifix.log في مجلد الإعدادات.",
+        "shortcuts-reset": "تم استبدال الاختصارين القديمين Ctrl+D / Ctrl+S بـ Ctrl+Alt+F / Ctrl+Alt+Shift+F لأنهما يتصادمان مع اختصارات المتصفح والحفظ. يمكنك تغييرهما في أي وقت بالأسفل."
       },
       fixerEyebrow: "محرر يدوي",
       fixerTitle: "الصق النص. أصلحه. انسخه.",

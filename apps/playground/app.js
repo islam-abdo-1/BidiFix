@@ -337,7 +337,7 @@ function runFix() {
   const input = el.input.value;
   updateCounts();
 
-  if (!input) {
+  if (!input.trim()) {
     resetOutput();
     showStatus("empty");
     return;

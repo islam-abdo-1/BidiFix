@@ -33,6 +33,9 @@ pub struct Settings {
     /// Keeps older settings files (which defaulted to off) from staying off
     /// forever, while still remembering an explicit opt-out later.
     pub autostart_migrated: bool,
+    /// Set once the legacy default shortcut pair (Ctrl+D / Ctrl+S) has been
+    /// migrated to the safe defaults. Keeps a deliberate later choice.
+    pub shortcuts_migrated: bool,
     pub notifications: bool,
     pub language: Language,
 }
@@ -46,6 +49,7 @@ impl Default for Settings {
             base_direction: BaseDirection::Auto,
             autostart: true,
             autostart_migrated: false,
+            shortcuts_migrated: false,
             notifications: true,
             language: Language::En,
         }
@@ -128,6 +132,19 @@ pub fn normalize(settings: &mut Settings, warnings: &mut Vec<Warning>) {
         settings.autostart = true;
         settings.autostart_migrated = true;
     }
+
+    // Legacy installs defaulted to Ctrl+D / Ctrl+S, which collide with
+    // browser bookmark/save everywhere and with this window's own Ctrl+S
+    // save. Migrate exactly that legacy pair to the safe defaults once,
+    // with a visible warning; combinations chosen afterwards are kept.
+    if !settings.shortcuts_migrated {
+        settings.shortcuts_migrated = true;
+        if settings.shortcut == "Ctrl+D" && settings.fallback_shortcut == "Ctrl+S" {
+            settings.shortcut = DEFAULT_SHORTCUT.to_string();
+            settings.fallback_shortcut = DEFAULT_FALLBACK_SHORTCUT.to_string();
+            warnings.push(Warning::new("shortcuts-reset", ""));
+        }
+    }
     match hotkey::parse(&settings.shortcut) {
         Ok(parsed) => settings.shortcut = parsed.text,
         Err(err) => {
@@ -173,6 +190,15 @@ pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 
 /// Make the Windows autostart entry match the saved preference.
 pub fn apply_autostart(app: &AppHandle, settings: &Settings) -> Vec<Warning> {
+    // A packaged (MSIX) process must not rewrite the shared per-user Run
+    // entry with a WindowsApps path, and must not fight a desktop install
+    // for it. Store-build autostart is the package's own concern.
+    if std::env::current_exe()
+        .is_ok_and(|exe| exe.to_string_lossy().contains("\\WindowsApps\\"))
+    {
+        return Vec::new();
+    }
+
     let manager = app.autolaunch();
     let enabled = match manager.is_enabled() {
         Ok(enabled) => enabled,
@@ -228,6 +254,31 @@ mod tests {
         normalize(&mut settings, &mut warnings);
         assert!(settings.autostart);
         assert!(settings.autostart_migrated);
+    }
+
+    #[test]
+    fn legacy_shortcut_pair_is_migrated_once() {
+        let mut settings = Settings {
+            shortcut: "Ctrl+D".to_string(),
+            fallback_shortcut: "Ctrl+S".to_string(),
+            shortcuts_migrated: false,
+            ..Default::default()
+        };
+        let mut warnings = Vec::new();
+        normalize(&mut settings, &mut warnings);
+        assert_eq!(settings.shortcut, DEFAULT_SHORTCUT);
+        assert_eq!(settings.fallback_shortcut, DEFAULT_FALLBACK_SHORTCUT);
+        assert!(settings.shortcuts_migrated);
+        assert!(warnings.iter().any(|w| w.code == "shortcuts-reset"));
+
+        // A deliberate choice made afterwards is kept as-is.
+        settings.shortcut = "Ctrl+D".to_string();
+        settings.fallback_shortcut = "Ctrl+S".to_string();
+        let mut warnings = Vec::new();
+        normalize(&mut settings, &mut warnings);
+        assert_eq!(settings.shortcut, "Ctrl+D");
+        assert_eq!(settings.fallback_shortcut, "Ctrl+S");
+        assert!(!warnings.iter().any(|w| w.code == "shortcuts-reset"));
     }
 
     #[test]

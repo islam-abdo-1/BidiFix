@@ -20,6 +20,7 @@
     baseDirection: "auto",
     autostart: true,
     autostartMigrated: false,
+    shortcutsMigrated: false,
     notifications: true,
     language: "en"
   };
@@ -122,6 +123,9 @@
     els.saveStatus.classList.toggle("error", Boolean(isError));
     window.clearTimeout(statusTimer);
     statusTimer = window.setTimeout(() => {
+      // While disconnected the error must stay visible: a toast that
+      // silently disappears would leave a pristine-looking dead window.
+      if (!info && isError) return;
       els.saveStatus.textContent = "";
       els.saveStatus.classList.remove("error");
     }, isError ? 9000 : 4000);
@@ -177,7 +181,7 @@
     setLang(draft.language);
     applyStatic();
 
-    els.version.textContent = info ? `v${info.version}` : "v0.1.3";
+    els.version.textContent = info?.version ? `v${info.version}` : "v—";
     els.fixKbd.textContent = draft.shortcut;
     if (els.fixKbd2) els.fixKbd2.textContent = draft.shortcut;
     if (els.fallbackKbd) els.fallbackKbd.textContent = draft.fallbackShortcut;
@@ -198,10 +202,45 @@
     renderWarnings();
   }
 
-  function startCapture(field) {
-    if (!info) return;
+  function startCapture(field, button) {
+    if (!info) {
+      // Never fail silently: retry the connection and say why nothing
+      // happened, instead of leaving a dead-looking button.
+      showStatus(tr("connectFailed"), true);
+      refresh().catch(() => {});
+      return;
+    }
     capturing = field;
     call("set_capture", { active: true }).catch(() => {});
+    render();
+    if (button) button.focus();
+  }
+
+  function handleCaptureKey(event, field) {
+    if (event.key === "Escape") {
+      stopCapture();
+      return;
+    }
+
+    const key = keyFromEvent(event);
+    if (!key) return;
+
+    const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && !isFunctionKey) {
+      showStatus(tr("modifierRequired"), true);
+      return;
+    }
+
+    const parts = [];
+    if (event.ctrlKey) parts.push("Ctrl");
+    if (event.altKey) parts.push("Alt");
+    if (event.shiftKey) parts.push("Shift");
+    if (event.metaKey) parts.push("Win");
+    parts.push(key);
+
+    draft[field] = parts.join("+");
+    capturing = null;
+    call("set_capture", { active: false }).catch(() => {});
     render();
   }
 
@@ -217,7 +256,7 @@
       if (capturing === field) {
         stopCapture();
       } else {
-        startCapture(field);
+        startCapture(field, button);
       }
     });
 
@@ -225,32 +264,7 @@
       if (capturing !== field) return;
       event.preventDefault();
       event.stopPropagation();
-
-      if (event.key === "Escape") {
-        stopCapture();
-        return;
-      }
-
-      const key = keyFromEvent(event);
-      if (!key) return;
-
-      const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
-      if (!event.ctrlKey && !event.altKey && !event.metaKey && !isFunctionKey) {
-        showStatus(tr("modifierRequired"), true);
-        return;
-      }
-
-      const parts = [];
-      if (event.ctrlKey) parts.push("Ctrl");
-      if (event.altKey) parts.push("Alt");
-      if (event.shiftKey) parts.push("Shift");
-      if (event.metaKey) parts.push("Win");
-      parts.push(key);
-
-      draft[field] = parts.join("+");
-      capturing = null;
-      call("set_capture", { active: false }).catch(() => {});
-      render();
+      handleCaptureKey(event, field);
     });
 
     button.addEventListener("blur", () => {
@@ -350,8 +364,13 @@
     if (listen) {
       listen("settings-changed", (event) => {
         if (!event?.payload) return;
+        if (!info?.version) {
+          // A partial info object would render stale bound/version state;
+          // do a full refresh instead of merging into an empty shell.
+          refresh().catch(() => {});
+          return;
+        }
         const wasDirty = isDirty();
-        info = info || {};
         info.settings = event.payload;
         if (!wasDirty) draft = { ...event.payload };
         render();
@@ -359,7 +378,13 @@
     }
 
     document.addEventListener("keydown", (event) => {
-      if (capturing) return;
+      if (capturing) {
+        // Keys pressed while focus is outside the button still belong to
+        // the capture instead of being dropped on the floor.
+        event.preventDefault();
+        handleCaptureKey(event, capturing);
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         stopCapture();
@@ -373,6 +398,13 @@
     });
 
     window.addEventListener("blur", stopCapture);
+    window.addEventListener("focus", () => {
+      // A window whose first get_state failed stays dead unless something
+      // retries; refocusing it is the user's natural recovery gesture.
+      if (!info && !capturing) {
+        refresh().catch(() => {});
+      }
+    });
     window.addEventListener("beforeunload", () => {
       call("set_capture", { active: false }).catch(() => {});
     });
@@ -384,10 +416,15 @@
     applyStatic();
     render();
 
-    try {
-      await refresh();
-    } catch (error) {
-      showStatus(tr("connectFailed"), true);
+    // One-shot boot used to freeze the window forever if the first IPC
+    // raced app startup. Retry with a pause until the backend answers.
+    for (let attempt = 0; attempt < 12 && !info; attempt++) {
+      try {
+        await refresh();
+      } catch (error) {
+        showStatus(tr("connectFailed"), true);
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
     }
   }
 
