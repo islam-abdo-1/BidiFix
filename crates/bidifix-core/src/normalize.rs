@@ -21,7 +21,22 @@ pub(crate) fn normalize(input: &str, options: &FixOptions, report: &mut FixRepor
 
     let normalized_newlines = filtered.replace("\r\n", "\n").replace('\r', "\n");
     let before = normalized_newlines.clone();
-    let mut normalized: String = normalized_newlines.nfkc().collect();
+    // Compatibility decomposition is applied ONLY to Arabic presentation
+    // forms (U+FB50..U+FDFF, U+FE70..U+FEFF), whose ligature and isolated
+    // glyphs must fold to standard Arabic letters. A whole-text NFKC pass
+    // also rewrites meaningful compatibility characters — superscripts
+    // and subscripts in math (²→2, ₁→1, ᵢ→i), fractions, ligatures —
+    // silently changing the meaning. Everything else gets plain NFC,
+    // which only composes canonical sequences and leaves those be.
+    let mut decomposed = String::with_capacity(normalized_newlines.len());
+    for ch in normalized_newlines.chars() {
+        if is_arabic_presentation_form(ch) {
+            decomposed.extend(ch.to_string().nfkc());
+        } else {
+            decomposed.push(ch);
+        }
+    }
+    let mut normalized: String = decomposed.nfc().collect();
 
     if options.strictness == Strictness::Aggressive {
         normalized = normalized.replace('\u{0640}', "");
@@ -37,6 +52,12 @@ pub(crate) fn normalize(input: &str, options: &FixOptions, report: &mut FixRepor
 /// Bidi controls, BOM and zero-width spaces are invisible and rarely intentional
 /// after copy/paste. ZWNJ (U+200C) and ZWJ (U+200D) are preserved because they
 /// carry meaning in Persian, Arabic and emoji sequences.
+/// Arabic ligature/isolated presentation forms. These are compatibility
+/// characters whose whole purpose is folding to standard Arabic letters.
+fn is_arabic_presentation_form(ch: char) -> bool {
+    matches!(ch, '\u{FB50}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
+}
+
 fn is_bidi_control(ch: char) -> bool {
     // Explicit embeddings/overrides/isolates (U+202A..U+202E, U+2066..U+2069)
     // are preserved: the protected mask covers their spans so no stage

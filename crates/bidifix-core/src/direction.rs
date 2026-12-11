@@ -233,10 +233,27 @@ fn isolate_bracket_segments(
             continue;
         }
         let (rtl, ltr) = strong_counts(&chars[open + 1..close]);
-        if (rtl == 0 && ltr == 0) || rtl == ltr {
+        if rtl == 0 && ltr == 0 {
             continue;
         }
-        let inner_rtl = rtl > ltr;
+        // Mixed contents with no majority take their direction from the
+        // first strong character inside, matching how the renderer would
+        // read the segment standalone; only then compare with the line.
+        let inner_rtl = if rtl > ltr {
+            true
+        } else if ltr > rtl {
+            false
+        } else {
+            chars[open + 1..close]
+                .iter()
+                .filter(|(_, _, protected)| !protected)
+                .find_map(|(_, ch, _)| match bidi_class(*ch) {
+                    BidiClass::R | BidiClass::AL => Some(true),
+                    BidiClass::L => Some(false),
+                    _ => None,
+                })
+                .unwrap_or(dominant_rtl)
+        };
         if inner_rtl == dominant_rtl {
             continue;
         }

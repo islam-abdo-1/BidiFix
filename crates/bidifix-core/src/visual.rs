@@ -192,7 +192,10 @@ fn corrected_span(span: &str) -> Option<String> {
     if span.contains('\u{0640}') {
         return None;
     }
-    let normalized: String = span.nfkc().collect();
+    // NFC, not NFKC: lexicon scoring folds presentation forms itself
+    // (script::fold_arabic), and NFKC here could leak compatibility
+    // rewrites (²→2, ½→1⁄2) into a reversed span's output words.
+    let normalized: String = span.nfc().collect();
     let words: Vec<&str> = normalized.split_whitespace().collect();
     if words.is_empty() {
         return None;

@@ -351,4 +351,53 @@ mod tests {
             "(السلام عليكم يا اسلام عبده)"
         );
     }
+
+    #[test]
+    fn math_scripts_are_preserved() {
+        // Compatibility normalization must never flatten superscripts or
+        // subscripts: b² is b-squared, not a variable named b2, and
+        // ∫₀¹ is an integral from 0 to 1, not from 01.
+        let inputs = [
+            "b² - 4ac = 0",
+            "x₁ = 1 و x₂ = 0.5",
+            "التكامل ∫₀¹ x² dx = 1/3",
+            "yᵢ - ŷᵢ و m/s² و a² + b² = c²",
+            "x³ + 2x و f'(x) = 3x² + 2",
+        ];
+        for options in [
+            FixOptions::default(),
+            FixOptions::layout_only(),
+            FixOptions::mixed_direction_only(),
+        ] {
+            for input in inputs {
+                assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn arabic_presentation_forms_still_fold() {
+        // U+FE8D/U+FE8E are isolated/final presentation forms of ا: the
+        // selective compatibility pass still folds exactly these.
+        let options = FixOptions::default();
+        assert_eq!(run_with("\u{FE8D}\u{FE8E}", &options), "اا");
+    }
+
+    #[test]
+    fn mixed_bracket_contents_follow_first_strong_character() {
+        for options in [
+            FixOptions::layout_only(),
+            FixOptions::mixed_direction_only(),
+        ] {
+            // Tie inside the brackets, Latin first, Arabic paragraph:
+            // the segment is isolated so it keeps reading left-to-right.
+            assert_eq!(
+                run_with("مرحبا بالعالم (hello مرحبا) اليوم", &options),
+                "مرحبا بالعالم (\u{2066}hello مرحبا\u{2069}) اليوم"
+            );
+            // Arabic first in an Arabic paragraph: reads naturally, no wrap.
+            let input = "مرحبا بالعالم (مرحبا hello) اليوم";
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+    }
 }
