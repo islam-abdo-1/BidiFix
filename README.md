@@ -24,6 +24,7 @@ Everything runs locally. No AI, no API keys, no account, no telemetry, no intern
 
 - **Installer (recommended):** [BidiFix-setup.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-setup.exe)
 - **Portable (no install):** [BidiFix-portable.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-portable.exe)
+- **MSI installer:** [BidiFix.msi](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix.msi)
 - **Terminal (PowerShell):**
 
 ```powershell

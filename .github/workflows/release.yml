@@ -63,6 +63,8 @@ jobs:
           New-Item -ItemType Directory -Force ../../../dist | Out-Null
           $setup = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
           Copy-Item $setup.FullName ../../../dist/BidiFix-setup.exe
+          $msi = Get-ChildItem target/release/bundle/msi/*.msi | Select-Object -First 1
+          Copy-Item $msi.FullName ../../../dist/BidiFix.msi
           $app = Get-ChildItem target/release/*.exe | Select-Object -First 1
           Copy-Item $app.FullName ../../../dist/BidiFix-portable.exe
       - name: Build app binary for signing
@@ -125,7 +127,7 @@ jobs:
           if ($help -notmatch '--no-binary-patching') {
             throw 'This Tauri CLI version does not support --no-binary-patching, which is required to bundle around the pre-signed app without invalidating its signature.'
           }
-          tauri bundle --bundles nsis --no-sign --no-binary-patching
+          tauri bundle --bundles nsis,msi --no-sign --no-binary-patching
           if ($LASTEXITCODE -ne 0) { throw "tauri bundle failed with exit code $LASTEXITCODE" }
       - name: Stage installer for signing
         if: steps.signpath.outputs.enabled == 'true'
@@ -177,6 +179,8 @@ jobs:
           if (-not $signedApp) { throw "SignPath returned no signed BidiFix.exe in $env:SIGNED_APP_DIR" }
           Copy-Item $signedSetup.FullName (Join-Path $dist 'BidiFix-setup.exe') -Force
           Copy-Item $signedApp.FullName (Join-Path $dist 'BidiFix-portable.exe') -Force
+          $msi = Get-ChildItem target/release/bundle/msi/*.msi | Select-Object -First 1
+          if ($msi) { Copy-Item $msi.FullName (Join-Path $dist 'BidiFix.msi') -Force }
           foreach ($file in @((Join-Path $dist 'BidiFix-setup.exe'), (Join-Path $dist 'BidiFix-portable.exe'))) {
             $sig = Get-AuthenticodeSignature $file
             Write-Host "$file -> $($sig.Status)"
@@ -199,12 +203,13 @@ jobs:
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum BidiFix-setup.exe BidiFix-portable.exe > SHA256SUMS.txt
+        run: sha256sum BidiFix-setup.exe BidiFix-portable.exe BidiFix.msi > SHA256SUMS.txt
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/BidiFix-setup.exe
             dist/BidiFix-portable.exe
+            dist/BidiFix.msi
             dist/SHA256SUMS.txt
           generate_release_notes: true

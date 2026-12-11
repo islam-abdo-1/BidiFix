@@ -24,6 +24,7 @@
 
 - **الـ Installer (الأفضل):** [BidiFix-setup.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-setup.exe)
 - **نسخة محمولة (من غير تثبيت):** [BidiFix-portable.exe](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix-portable.exe)
+- **مثبّت MSI:** [BidiFix.msi](https://github.com/islam-abdo-1/BidiFix/releases/latest/download/BidiFix.msi)
 - **من الـ Terminal (PowerShell):**
 
 ```powershell

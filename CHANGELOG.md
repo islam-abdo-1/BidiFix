@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- MSI bundle (`BidiFix.msi`) attached to every release, ready for Microsoft Store submission (see `docs/STORE.md`). Store delivery is trusted by Smart App Control without disabling protection.
+
 - Initial Rust workspace and the pure `bidifix-core` engine.
 - Unicode normalization, stray bidi-control removal and spacing rules.
 - Conservative visual-order repair for PDF-style Arabic, including Lam-Alef ligatures.

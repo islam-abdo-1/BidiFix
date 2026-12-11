@@ -177,7 +177,7 @@
     setLang(draft.language);
     applyStatic();
 
-    els.version.textContent = info ? `v${info.version}` : "v0.1.2";
+    els.version.textContent = info ? `v${info.version}` : "v0.1.3";
     els.fixKbd.textContent = draft.shortcut;
     if (els.fixKbd2) els.fixKbd2.textContent = draft.shortcut;
     if (els.fallbackKbd) els.fallbackKbd.textContent = draft.fallbackShortcut;
