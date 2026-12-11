@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-11
+
+### Fixed
+
+- Reversed bracket pairs copied from visual-order sources (`)...(`) are swapped back to logical order before spacing, so brackets render correctly and surrounding spaces are no longer eaten; the WASM package now also isolates opposite-direction bracketed segments like the desktop presets.
+- Arabic typed on an English keyboard layout now converts reliably beyond a small word list: people names and everyday words (اسلام، الكتاب، المدرسة، صديقي…) were added to the Arabic vocabulary, the line-level direction hint now relaxes the conversion gate for the remaining words, and vowel-less Latin runs vote for the hint. Spacing no longer splits wrong-layout tokens at their layout commas (`hgs,r`).
+- Desktop: fixed a heap-corruption crash (0xc0000374) caused by round-tripping non-HGLOBAL clipboard formats (CF_BITMAP and other GDI handles) through the snapshot/restore path. The clipboard now snapshots only global-memory formats; images/files still survive via CF_DIB/CF_DIBV5/CF_HDROP.
+- Desktop: tray creation failure no longer aborts startup, panics and startup failures are recorded in `bidifix.log` beside the settings file, hotkeys no longer fire while BidiFix's own windows are focused (Ctrl+S in Settings now only saves), the autostart entry path is repaired on every launch, double-clicking the tray icon opens Settings, and the manual fixer no longer loses captured text or clears manual input on an empty pending item. The fixer window now states when it is in mixed-direction-only mode.
+
 ## [0.1.6] - 2026-12-11
 
 ### Fixed

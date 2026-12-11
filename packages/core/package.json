@@ -1,6 +1,6 @@
 {
   "name": "bidifix-core",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "WASM wrapper for the BidiFix core engine: repair mixed Arabic/English bidi text and wrong-keyboard-layout text, fully offline",
   "license": "MIT",
   "author": "Islam Abdo",
