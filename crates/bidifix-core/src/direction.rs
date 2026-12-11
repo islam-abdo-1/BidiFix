@@ -233,7 +233,7 @@ fn isolate_bracket_segments(
             continue;
         }
         let (rtl, ltr) = strong_counts(&chars[open + 1..close]);
-        if rtl == 0 || ltr == 0 || rtl == ltr {
+        if (rtl == 0 && ltr == 0) || rtl == ltr {
             continue;
         }
         let inner_rtl = rtl > ltr;
