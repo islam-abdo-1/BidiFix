@@ -258,6 +258,156 @@ fn isolate_bracket_segments(
     result
 }
 
+/// Stage 1.5: swap reversed bracket pairs back to logical order.
+///
+/// Text copied from a visual-order source (a PDF, a screenshot OCR, some
+/// chat exports) arrives with its brackets mirrored: `)...(` instead of
+/// `(...)`. The pair is recognized structurally — a closing bracket with no
+/// matching opener before it, a later opening bracket of the same kind, and
+/// one clearly dominant direction in between — and the two codepoints are
+/// swapped. This runs before spacing so the spaces around the pair survive,
+/// and before isolation so the pair can be treated like any logical pair.
+/// Logical pairs, emoticons (`:)`), code lines and protected spans are
+/// never touched.
+pub(crate) fn fix_reversed_brackets(input: &str, report: &mut FixReport) -> String {
+    let mask = protect::protected_mask(input);
+    let mut out = String::with_capacity(input.len());
+    let mut swaps = 0usize;
+    let mut in_fence = false;
+    let mut line_start = 0usize;
+
+    for (index, line) in input.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let line_end = line_start + line.len();
+        let line_mask = &mask[line_start..line_end];
+        line_start = line_end + 1;
+
+        let trimmed = line.trim_start();
+        let is_fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+        if is_fence {
+            in_fence = !in_fence;
+            out.push_str(line);
+            continue;
+        }
+        if in_fence || is_indented_code(line) || crate::script::looks_like_code_line(line) {
+            out.push_str(line);
+            continue;
+        }
+        out.push_str(&swap_reversed_pairs_in_line(line, line_mask, &mut swaps));
+    }
+
+    report.add(ChangeKind::BracketsReversed, swaps);
+    out
+}
+
+fn mirror_open(closer: char) -> char {
+    match closer {
+        ')' => '(',
+        ']' => '[',
+        '}' => '{',
+        other => other,
+    }
+}
+
+fn swap_reversed_pairs_in_line(line: &str, mask: &[bool], swaps: &mut usize) -> String {
+    let mut chars: Vec<char> = line.chars().collect();
+    let protected: Vec<bool> = line
+        .char_indices()
+        .map(|(index, _)| mask.get(index).copied().unwrap_or(false))
+        .collect();
+
+    let mut stack: Vec<char> = Vec::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        if protected[index] {
+            index += 1;
+            continue;
+        }
+        let ch = chars[index];
+        match ch {
+            '(' | '[' | '{' => stack.push(ch),
+            ')' | ']' | '}' => {
+                let opener = mirror_open(ch);
+                if stack.last() == Some(&opener) {
+                    stack.pop();
+                } else if !stack.contains(&opener) {
+                    if let Some(end) = reversed_pair_end(&chars, &protected, index, opener) {
+                        chars[index] = opener;
+                        chars[end] = ch;
+                        *swaps += 1;
+                        stack.push(opener);
+                    }
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+
+    chars.into_iter().collect()
+}
+
+/// If the closing bracket at `start` is really a reversed opener, return
+/// the position of its mirrored partner. The contents must be bracket-free
+/// text with one dominant strong direction, and the mirrored opener must
+/// sit at the end of the segment (not glued to a following word, which
+/// would make it an ordinary opener instead).
+fn reversed_pair_end(
+    chars: &[char],
+    protected: &[bool],
+    start: usize,
+    opener: char,
+) -> Option<usize> {
+    // A reversed opener sits at a boundary: line start, or after whitespace
+    // or punctuation. Glued to a letter it is ordinary text, and after ':'
+    // it is an emoticon.
+    if start > 0 {
+        let previous = chars[start - 1];
+        if previous.is_alphanumeric() || previous == ':' {
+            return None;
+        }
+    }
+
+    let mut rtl = 0usize;
+    let mut ltr = 0usize;
+    let mut index = start + 1;
+    while index < chars.len() {
+        if protected[index] {
+            return None;
+        }
+        let ch = chars[index];
+        if ch == opener {
+            let next_is_word = chars
+                .get(index + 1)
+                .is_some_and(|next| next.is_alphanumeric());
+            if next_is_word {
+                return None;
+            }
+            let total = rtl + ltr;
+            if total == 0 {
+                return None;
+            }
+            // One dominant direction inside the pair (pure, or at least 60%).
+            if rtl.max(ltr) * 5 < total * 3 {
+                return None;
+            }
+            return Some(index);
+        }
+        if matches!(ch, '(' | ')' | '[' | ']' | '{' | '}') {
+            return None;
+        }
+        match bidi_class(ch) {
+            BidiClass::R | BidiClass::AL => rtl += 1,
+            BidiClass::L => ltr += 1,
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
 fn is_indented_code(line: &str) -> bool {
     line.starts_with("    ") || line.starts_with('\t')
 }

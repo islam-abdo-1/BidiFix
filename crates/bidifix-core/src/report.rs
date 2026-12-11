@@ -18,6 +18,8 @@ pub enum ChangeKind {
     DirectionMark,
     /// A high-confidence visual-order Arabic run was reversed.
     VisualOrder,
+    /// Reversed bracket pairs (`)...(`) were swapped to logical order.
+    BracketsReversed,
 }
 
 /// One report entry. Counts are best-effort, not exact edit distances.

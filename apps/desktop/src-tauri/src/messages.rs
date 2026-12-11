@@ -103,6 +103,7 @@ fn kind_label(language: Language, kind: ChangeKind) -> &'static str {
         (Language::En, ChangeKind::Layout) => "keyboard layout",
         (Language::En, ChangeKind::DirectionMark) => "paragraph direction",
         (Language::En, ChangeKind::VisualOrder) => "word order",
+        (Language::En, ChangeKind::BracketsReversed) => "brackets",
 
         (Language::Ar, ChangeKind::UnicodeNormalized) => "توحيد الحروف",
         (Language::Ar, ChangeKind::BidiControlsRemoved) => "إزالة رموز الاتجاه",
@@ -111,5 +112,6 @@ fn kind_label(language: Language, kind: ChangeKind) -> &'static str {
         (Language::Ar, ChangeKind::Layout) => "تخطيط لوحة المفاتيح",
         (Language::Ar, ChangeKind::DirectionMark) => "اتجاه الفقرة",
         (Language::Ar, ChangeKind::VisualOrder) => "ترتيب الكلمات",
+        (Language::Ar, ChangeKind::BracketsReversed) => "الأقواس",
     }
 }

@@ -117,6 +117,12 @@ fn bind_one(app: &AppHandle, text: &str, is_fallback: bool) -> Result<(), String
             {
                 return;
             }
+            // Never fire while BidiFix's own windows are in front: their
+            // Ctrl+S already means Save, and simulating copy/paste against
+            // our own WebView is never what the user wants.
+            if crate::input::own_window_active() {
+                return;
+            }
             let handle = handle.clone();
             std::thread::spawn(move || {
                 if is_fallback {

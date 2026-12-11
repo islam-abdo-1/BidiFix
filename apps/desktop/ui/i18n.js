@@ -59,7 +59,8 @@
         "shortcut-invalid": "An invalid shortcut was reset to the default.",
         "settings-corrupt": "The settings file was unreadable, so defaults were loaded.",
         "config-path": "The settings folder is unavailable. Changes will not persist.",
-        "autostart-failed": "Windows could not update the startup entry:"
+        "autostart-failed": "Windows could not update the startup entry:",
+        "tray-failed": "The system tray icon could not be created. See bidifix.log in the settings folder."
       },
       fixerEyebrow: "Manual fixer",
       fixerTitle: "Paste text. Fix it. Copy it.",
@@ -89,8 +90,10 @@
         punctuation: "punctuation",
         layout: "keyboard layout",
         directionMark: "paragraph direction",
-        visualOrder: "word order"
-      }
+        visualOrder: "word order",
+        bracketsReversed: "brackets"
+      },
+      modeBidi: "Mode: mixed-direction fix — keyboard layout is left untouched. Press Paste, then Fix text, for the full fix.",
     },
     ar: {
       language: "اللغة",
@@ -150,7 +153,8 @@
         "shortcut-invalid": "تمت استعادة اختصار غير صالح إلى الافتراضي.",
         "settings-corrupt": "تعذّرت قراءة ملف الإعدادات، فتم تحميل الإعدادات الافتراضية.",
         "config-path": "مجلد الإعدادات غير متاح. لن تُحفظ التغييرات.",
-        "autostart-failed": "لم يستطع Windows تحديث إدخال بدء التشغيل:"
+        "autostart-failed": "لم يستطع Windows تحديث إدخال بدء التشغيل:",
+        "tray-failed": "تعذّر إنشاء أيقونة شريط المهام. راجع bidifix.log في مجلد الإعدادات."
       },
       fixerEyebrow: "محرر يدوي",
       fixerTitle: "الصق النص. أصلحه. انسخه.",
@@ -180,8 +184,10 @@
         punctuation: "علامات الترقيم",
         layout: "تخطيط لوحة المفاتيح",
         directionMark: "اتجاه الفقرة",
-        visualOrder: "ترتيب الكلمات"
-      }
+        visualOrder: "ترتيب الكلمات",
+        bracketsReversed: "الأقواس"
+      },
+      modeBidi: "الوضع: إصلاح اتجاه مختلط — تخطيط لوحة المفاتيح لا يُلمس. اضغط «لصق» ثم «أصلح النص» للإصلاح الكامل.",
     }
   };
 

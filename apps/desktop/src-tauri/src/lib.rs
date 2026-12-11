@@ -128,8 +128,51 @@ fn clone_guard<T: Clone>(mutex: &Mutex<T>) -> T {
     }
 }
 
+/// Append one line to `bidifix.log` beside `settings.json` (best effort).
+///
+/// The app uses the `windows` subsystem, so panics and startup errors are
+/// otherwise completely silent. This log is the only trace they leave.
+pub(crate) fn log_line(message: &str) {
+    use std::io::Write;
+
+    let Some(appdata) = std::env::var_os("APPDATA") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(appdata).join("com.islamabdo.bidifix");
+    let _ = std::fs::create_dir_all(&dir);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("bidifix.log"))
+    {
+        let _ = writeln!(file, "[{stamp}] {message}");
+    }
+}
+
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_default();
+        let payload: &str = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            s
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.as_str()
+        } else {
+            "unknown panic"
+        };
+        log_line(&format!("PANIC: {payload} at {location}"));
+    }));
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    install_panic_hook();
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_settings(app);
         }))
@@ -163,7 +206,12 @@ pub fn run() {
             let first_run = loaded.first_run;
 
             app.manage(AppState::new(config.clone()));
-            tray::build(&handle)?;
+            // A tray failure (e.g. Explorer not ready at logon) must not
+            // abort startup: log it, warn, and keep the shortcuts alive.
+            if let Err(err) = tray::build(&handle) {
+                log_line(&format!("tray build failed: {err}"));
+                warnings.push(Warning::new("tray-failed", &err.to_string()));
+            }
 
             warnings.extend(settings::apply_autostart(&handle, &config));
 
@@ -183,7 +231,11 @@ pub fn run() {
             let needs_attention = warnings.iter().any(|warning| {
                 matches!(
                     warning.code.as_str(),
-                    "shortcut-failed" | "settings-corrupt" | "config-path"
+                    "shortcut-failed"
+                        | "settings-corrupt"
+                        | "config-path"
+                        | "autostart-failed"
+                        | "tray-failed"
                 )
             });
 
@@ -206,7 +258,8 @@ pub fn run() {
             }
 
             Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("failed to start BidiFix");
+        });
+    if let Err(err) = builder.run(tauri::generate_context!()) {
+        log_line(&format!("failed to start BidiFix: {err}"));
+    }
 }

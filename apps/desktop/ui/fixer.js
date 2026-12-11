@@ -24,6 +24,7 @@
     clear: $("clear"),
     copy: $("copy"),
     status: $("fixerStatus"),
+    mode: $("fixerMode"),
     strictNote: $("strictNote"),
     hide: $("hide"),
     openSettingsTop: $("openSettingsTop")
@@ -49,11 +50,26 @@
     els.strictNote.textContent = tr("localNote");
   }
 
+  // The second shortcut opens this window in mixed-direction-only mode
+  // (keyboard layout untouched). Say so out loud instead of letting the
+  // user discover it by pressing Fix and seeing nothing happen.
+  function renderMode() {
+    if (!els.mode) return;
+    if (currentMode === "bidi") {
+      els.mode.textContent = tr("modeBidi");
+      els.mode.hidden = false;
+    } else {
+      els.mode.textContent = "";
+      els.mode.hidden = true;
+    }
+  }
+
   function applyLanguage() {
     const language = info?.settings?.language || "en";
     setLang(language);
     applyStatic();
     renderNote();
+    renderMode();
     for (const button of document.querySelectorAll("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === language));
     }
@@ -95,17 +111,18 @@
   async function pullPending() {
     try {
       const pending = await call("take_fallback_text");
-      if (pending && typeof pending.text === "string") {
-        currentMode = pending.text.length > 0 ? pending.mode || "full" : "full";
+      // An empty pending item means "open the window", not "clear the
+      // user's manual text", so only replace the input when there is text.
+      if (pending && typeof pending.text === "string" && pending.text.length > 0) {
+        currentMode = pending.mode || "full";
+        renderMode();
         els.input.value = pending.text;
         updateCount();
         resetOutput();
-        if (pending.text.length > 0) {
-          setStatus("");
-          els.input.focus();
-          els.input.setSelectionRange(pending.text.length, pending.text.length);
-          await runFix();
-        }
+        setStatus("");
+        els.input.focus();
+        els.input.setSelectionRange(pending.text.length, pending.text.length);
+        await runFix();
       }
     } catch {
       // The window still works with manual paste.
@@ -161,6 +178,7 @@
       const text = await call("read_clipboard_text");
       if (typeof text === "string" && text.length > 0) {
         currentMode = "full";
+        renderMode();
         els.input.value = text;
         updateCount();
         resetOutput();
@@ -173,6 +191,7 @@
 
   function clearAll() {
     currentMode = "full";
+    renderMode();
     els.input.value = "";
     updateCount();
     resetOutput();
@@ -212,6 +231,12 @@
         event.preventDefault();
         call("hide_window", { label: "fixer" }).catch(() => {});
       }
+    });
+
+    // The one-shot event can be missed if it fires before this listener is
+    // registered; pulling on focus makes pending text impossible to lose.
+    window.addEventListener("focus", () => {
+      pullPending();
     });
 
     if (listen) {

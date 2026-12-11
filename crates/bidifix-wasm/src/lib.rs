@@ -12,8 +12,11 @@ pub fn fix_text(input: &str, strictness: &str) -> Result<String, JsValue> {
         _ => Strictness::Normal,
     };
 
+    // The web demo and browser extension show the full fix, exactly like
+    // the desktop manual window: bracketed segments are isolated too.
     let options = FixOptions {
         strictness,
+        isolate_bracketed_segments: true,
         ..FixOptions::default()
     };
 

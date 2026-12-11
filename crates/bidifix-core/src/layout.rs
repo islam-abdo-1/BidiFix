@@ -167,6 +167,18 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
                 let (candidate, target) = best_latin_to_arabic(token);
                 if target >= TARGET_CONFIDENT && candidate.as_str() != token {
                     to_arabic += (target - source).max(40);
+                } else if info.mapped >= 4
+                    && !token
+                        .chars()
+                        .filter(|ch| ch.is_ascii_alphabetic())
+                        .any(|ch| has_latin_vowel(ch.to_ascii_lowercase()))
+                {
+                    // A vowel-less Latin run of 4+ keys is almost never a
+                    // real English word (rhythm/gypsy keep their y): it is
+                    // Arabic typed on the English layout. Vote modestly so
+                    // lines of uncommon names can still establish a hint
+                    // for the relaxed gate in convert_token.
+                    to_arabic += 35;
                 }
             }
             Script::Arabic => {
@@ -206,6 +218,7 @@ struct Candidate {
     text: String,
     score: i32,
     same_script: bool,
+    direction: Direction,
 }
 
 fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
@@ -234,6 +247,10 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
         text: token.to_string(),
         score: source_score,
         same_script: true,
+        direction: match info.script {
+            Script::Latin => Direction::ToArabic,
+            _ => Direction::ToLatin,
+        },
     };
     let mut candidates = Vec::with_capacity(4);
 
@@ -341,15 +358,17 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
         return (token.to_string(), Conversion::None);
     }
 
-    let required_delta = if best.same_script {
-        SAME_SCRIPT_DELTA
+    // A line whose other tokens already point one way (the hint) needs far
+    // less evidence per remaining word: without this, only dictionary words
+    // convert and every inflected or uncommon Arabic word stays behind.
+    // Words that already look correct in their own script were returned
+    // above, so the relaxed gate only ever sees words scoring low as-is.
+    let (required_score, required_delta) = if best.same_script {
+        (SAME_SCRIPT_CONFIDENT, SAME_SCRIPT_DELTA)
+    } else if hint == Some(best.direction) {
+        (HINT_CONVERT_CONFIDENT, HINT_CROSS_SCRIPT_DELTA)
     } else {
-        CROSS_SCRIPT_DELTA
-    };
-    let required_score = if best.same_script {
-        SAME_SCRIPT_CONFIDENT
-    } else {
-        CONVERT_CONFIDENT
+        (CONVERT_CONFIDENT, CROSS_SCRIPT_DELTA)
     };
 
     if best.score >= required_score && best.score - source_score >= required_delta {
@@ -417,6 +436,7 @@ fn push_candidate(
         text,
         score,
         same_script,
+        direction,
     });
 }
 
@@ -520,6 +540,10 @@ const TARGET_CONFIDENT: i32 = 50;
 const CONVERT_CONFIDENT: i32 = 40;
 const SAME_SCRIPT_CONFIDENT: i32 = 90;
 const CROSS_SCRIPT_DELTA: i32 = 45;
+/// Relaxed cross-script gate used only when the line hint already points
+/// at this candidate's direction.
+const HINT_CONVERT_CONFIDENT: i32 = 25;
+const HINT_CROSS_SCRIPT_DELTA: i32 = 20;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;

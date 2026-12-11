@@ -179,15 +179,21 @@ pub fn apply_autostart(app: &AppHandle, settings: &Settings) -> Vec<Warning> {
         Err(err) => return vec![Warning::new("autostart-failed", &err.to_string())],
     };
 
-    if enabled == settings.autostart {
+    // Enabling is idempotent and rewrites the entry with the current exe
+    // path, so a stale path left by an older install location is repaired
+    // on every launch instead of being trusted as correct.
+    if settings.autostart {
+        return match manager.enable() {
+            Ok(()) => Vec::new(),
+            Err(err) => vec![Warning::new("autostart-failed", &err.to_string())],
+        };
+    }
+
+    if !enabled {
         return Vec::new();
     }
 
-    let result = if settings.autostart {
-        manager.enable()
-    } else {
-        manager.disable()
-    };
+    let result = manager.disable();
 
     match result {
         Ok(()) => Vec::new(),

@@ -54,6 +54,11 @@ pub struct FixOptions {
     /// punctuation stay attached to the segment in any paragraph.
     /// Default: `false`; the desktop presets below enable it.
     pub isolate_bracketed_segments: bool,
+    /// Swap reversed bracket pairs (`)...(` copied from a visual-order
+    /// source) back to logical order (`(...)`) before spacing runs, so
+    /// spaces around them survive and the pair renders correctly.
+    /// Default: `true`.
+    pub fix_reversed_brackets: bool,
 }
 
 impl Default for FixOptions {
@@ -66,6 +71,7 @@ impl Default for FixOptions {
             fix_visual_order: true,
             fix_direction: true,
             isolate_bracketed_segments: false,
+            fix_reversed_brackets: true,
         }
     }
 }

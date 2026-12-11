@@ -39,12 +39,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let language = crate::read_settings(app).language;
     let menu = menu_for(app, language)?;
 
+    // A missing tray icon must never kill the app at startup.
+    let Some(icon) = app.default_window_icon().cloned() else {
+        crate::log_line("tray icon is missing; continuing without a tray icon");
+        return Ok(());
+    };
+
     TrayIconBuilder::with_id("main")
-        .icon(
-            app.default_window_icon()
-                .expect("bundled window icon")
-                .clone(),
-        )
+        .icon(icon)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .tooltip("BidiFix")
@@ -65,16 +67,22 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
+            } => {
                 let handle = tray.app_handle().clone();
                 std::thread::spawn(move || fixer::run_layout_fix(&handle));
             }
+            // Double-click is the discoverable way back to a visible window;
+            // single click keeps its one-gesture layout fix.
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => show_settings(tray.app_handle()),
+            _ => {}
         })
         .build(app)?;
 

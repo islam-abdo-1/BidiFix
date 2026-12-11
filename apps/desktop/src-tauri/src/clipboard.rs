@@ -71,6 +71,15 @@ pub fn snapshot() -> Option<Snapshot> {
                 break;
             }
 
+            // Only HGLOBAL-backed formats may be read with GlobalSize /
+            // GlobalLock. GDI handle formats (CF_BITMAP, CF_PALETTE,
+            // CF_ENHMETAFILE, ...) returned from GetClipboardData are not
+            // global-memory handles; treating them as such is undefined
+            // behaviour and corrupts the heap on restore.
+            if !is_global_memory_format(format) {
+                continue;
+            }
+
             let handle = unsafe { GetClipboardData(format) };
             if handle.is_null() {
                 continue;
@@ -236,5 +245,48 @@ fn alloc_bytes(bytes: &[u8]) -> Option<HANDLE> {
         let _ = GlobalUnlock(handle);
 
         Some(handle)
+    }
+}
+
+/// True only for clipboard formats whose `GetClipboardData` handle is an
+/// HGLOBAL that `GlobalSize`/`GlobalLock` may legally inspect and that
+/// `SetClipboardData` accepts on restore.
+///
+/// GDI-object formats (CF_BITMAP 2, CF_METAFILEPICT 3, CF_PALETTE 9,
+/// CF_ENHMETAFILE 14, the CF_GDIOBJFIRST..=CF_GDIOBJLAST range 0x0300..=
+/// 0x031F) and owner-drawn display formats (CF_DSPBITMAP 0x0082,
+/// CF_DSPMETAFILEPICT 0x0083, CF_DSPENHMETAFILE 0x008E, CF_OWNERDISPLAY
+/// 0x008F) are excluded: their handles are not HGLOBALs, and round-tripping
+/// them as global memory corrupts the heap (0xc0000374). Images and files
+/// survive via CF_DIB / CF_DIBV5 / CF_HDROP, which apps publish alongside.
+fn is_global_memory_format(format: u32) -> bool {
+    match format {
+        // CF_TEXT, CF_SYLK, CF_DIF, CF_TIFF, CF_OEMTEXT, CF_DIB,
+        // CF_PENDATA, CF_RIFF, CF_WAVE, CF_UNICODETEXT, CF_HDROP,
+        // CF_LOCALE, CF_DIBV5 — all documented as HGLOBAL-backed.
+        1 | 4 | 5 | 6 | 7 | 8 | 10 | 11 | 12 | 13 | 15 | 16 | 17 => true,
+        // Registered formats (CF_REGISTEREDFIRST = 0xC000) carry HGLOBAL
+        // data by convention (HTML Format, Rich Text Format, PNG, ...).
+        0xC000.. => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_global_memory_format;
+
+    #[test]
+    fn allows_global_memory_formats() {
+        for format in [1, 7, 8, 13, 15, 17, 0xC000, 0xFFFF] {
+            assert!(is_global_memory_format(format), "format {format:#x}");
+        }
+    }
+
+    #[test]
+    fn rejects_gdi_and_display_formats() {
+        for format in [2, 3, 9, 14, 0x0082, 0x0083, 0x008E, 0x008F, 0x0300, 0x031F] {
+            assert!(!is_global_memory_format(format), "format {format:#x}");
+        }
     }
 }

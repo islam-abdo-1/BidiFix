@@ -113,6 +113,25 @@ fn needs_space_after(punctuation: char, before: &str, next: char) -> bool {
         return false;
     }
 
+    // A comma or semicolon inside a vowel-less Latin run is a wrong-layout
+    // key (Arabic و/ز/ك/... sit on those keys), not sentence punctuation:
+    // never split such a token (`hgs,r` must not become `hgs, r`). A comma
+    // after a normal vowel-ful word still gets its space (`hello,world`).
+    if matches!(punctuation, ',' | ';') && next.is_ascii_alphabetic() {
+        let mut run = before.chars().rev().take_while(|ch| ch.is_ascii_alphabetic());
+        let mut run_len = 0usize;
+        let mut run_has_vowel = false;
+        for ch in &mut run {
+            run_len += 1;
+            if matches!(ch, 'a' | 'e' | 'i' | 'o' | 'u' | 'A' | 'E' | 'I' | 'O' | 'U') {
+                run_has_vowel = true;
+            }
+        }
+        if run_len > 0 && !run_has_vowel {
+            return false;
+        }
+    }
+
     // Do not split domains, file names, versions or `key:value` pairs, and
     // never insert after a dot that follows punctuation or a bracket
     // (member access like `).Create`, ranges like `1..5000`, leading

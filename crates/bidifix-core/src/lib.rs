@@ -6,7 +6,8 @@
 //! The pipeline is deliberately conservative:
 //!
 //! 1. normalize line endings, Unicode compatibility forms and stray bidi controls;
-//! 2. repair text typed with the wrong keyboard layout, including lines that
+//! 2. swap reversed bracket pairs (`)...(`) back to logical order and repair
+//!    text typed with the wrong keyboard layout, including lines that
 //!    contain errors in both directions and words that were also reversed;
 //! 3. reverse high-confidence visual-order Arabic runs;
 //! 4. fix spacing around punctuation while protecting URLs, emails and code;
@@ -64,6 +65,9 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
 
     let mut report = FixReport::default();
     let mut text = normalize::normalize(input, options, &mut report);
+    if options.fix_reversed_brackets && options.strictness != Strictness::Light {
+        text = direction::fix_reversed_brackets(&text, &mut report);
+    }
     if options.fix_layout {
         text = layout::repair(&text, options, &mut report);
     }
@@ -262,5 +266,52 @@ mod tests {
         let options = FixOptions::default();
         let input = "مرحبا بالعالم (hello world) اليوم";
         assert_eq!(run_with(input, &options), input);
+    }
+
+    #[test]
+    fn reversed_brackets_are_swapped_to_logical_order() {
+        let options = FixOptions::default();
+        assert_eq!(run_with(")اسلام عبده(", &options), "(اسلام عبده)");
+        assert_eq!(
+            run_with("مرحبا بالعالم )hello world( اليوم", &options),
+            "مرحبا بالعالم (hello world) اليوم"
+        );
+        // Logical pairs and emoticons are untouched.
+        for input in ["(اسلام عبده)", "مرحبا :) اليوم"] {
+            assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        }
+    }
+
+    #[test]
+    fn reversed_brackets_are_swapped_then_isolated_in_presets() {
+        for options in [
+            FixOptions::layout_only(),
+            FixOptions::mixed_direction_only(),
+        ] {
+            assert_eq!(
+                run_with("مرحبا بالعالم )hello world( اليوم", &options),
+                "مرحبا بالعالم (\u{2066}hello world\u{2069}) اليوم"
+            );
+        }
+    }
+
+    #[test]
+    fn layout_converts_arabic_names_and_daily_words() {
+        let options = FixOptions::layout_only();
+        assert_eq!(run_with("hsghl uf]i", &options), "اسلام عبده");
+        assert_eq!(
+            run_with("hg;jhf hg[]d] ugn hgl;jf hgd,l", &options),
+            "الكتاب الجديد على المكتب اليوم"
+        );
+    }
+
+    #[test]
+    fn spacing_does_not_split_wrong_layout_tokens() {
+        let options = FixOptions::default();
+        // A comma after a normal word still gets its space.
+        assert_eq!(run_with("hello,world", &options), "hello, world");
+        // A comma inside a vowel-less wrong-layout run is a layout key,
+        // not punctuation: the token must not be split.
+        assert_eq!(run_with("qwrk,zx", &options), "qwrk,zx");
     }
 }
