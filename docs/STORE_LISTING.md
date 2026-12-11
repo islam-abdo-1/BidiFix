@@ -9,7 +9,7 @@ GitHub release.
 - **Name:** BidiFix
 - **Category:** Utilities
 - **Package URL (versioned, no redirect):**
-  `https://bidifix.pages.dev/BidiFix-v0.1.3.msi`
+  `https://bidifix.pages.dev/BidiFix-v0.1.4.msi`
   (App type: MSI, Architecture: x64 — update the version segment per release;
   GitHub release URLs redirect and are rejected by Partner Center)
 - **Pricing:** Free

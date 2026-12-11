@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-11
+
 ### Added
 
 - Common English typed on an Arabic keyboard layout is now recognized with a 10,000-word frequency dictionary (welcome, morning, goodbye, night, brought, nightclub), including the ambiguous Lam-Alef sequence (`b` key vs `g`+`h` keys). Short dictionary-only words require evidence from the rest of the line, so real Arabic words such as فهم (`til`), فشل (`tag`) and لغة (`gym`) are no longer flipped to English.
