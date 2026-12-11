@@ -77,8 +77,8 @@ pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixRe
 
         if is_punctuation_needing_space_after(ch) {
             if let Some((next_ch, _)) = chars.get(index + 1).copied() {
-                let previous = previous_char(&out);
-                if needs_space_after(ch, previous, next_ch) {
+                let before = &out[..out.len() - ch.len_utf8()];
+                if needs_space_after(ch, before, next_ch) {
                     out.push(' ');
                     changes += 1;
                 }
@@ -95,12 +95,6 @@ pub(crate) fn fix_spacing(input: &str, _options: &FixOptions, report: &mut FixRe
     out
 }
 
-fn previous_char(text: &str) -> Option<char> {
-    let mut chars = text.chars().rev();
-    chars.next();
-    chars.next()
-}
-
 fn is_open_bracket(ch: char) -> bool {
     matches!(ch, '(' | '[' | '{')
 }
@@ -109,10 +103,12 @@ fn is_punctuation_needing_space_after(ch: char) -> bool {
     matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟')
 }
 
-fn needs_space_after(punctuation: char, previous: Option<char>, next: char) -> bool {
+fn needs_space_after(punctuation: char, before: &str, next: char) -> bool {
     if next.is_whitespace() || is_no_space_after(next) || is_combining_mark(next) {
         return false;
     }
+    let mut rev = before.chars().rev();
+    let previous = rev.next();
     if is_decimal_pair(punctuation, previous, next) {
         return false;
     }
@@ -120,15 +116,22 @@ fn needs_space_after(punctuation: char, previous: Option<char>, next: char) -> b
     // Do not split domains, file names, versions or `key:value` pairs, and
     // never insert after a dot that follows punctuation or a bracket
     // (member access like `).Create`, ranges like `1..5000`, leading
-    // `.lnk`). Arabic text and sentence punctuation still get the space.
+    // `.lnk`). A three-dot ellipsis before a word still ends the sentence
+    // (انتظر...بعدين). Arabic text and sentence punctuation get the space.
     if matches!(punctuation, '.' | ':') {
+        let previous2 = rev.next();
         let previous_is_word = previous
             .map(|ch| ch.is_ascii_alphanumeric() || crate::script::is_arabic_letter(ch))
             .unwrap_or(false);
-        if !previous_is_word {
-            return false;
-        }
-        if next.is_ascii_alphanumeric() {
+        if previous_is_word {
+            if next.is_ascii_alphanumeric() {
+                return false;
+            }
+        } else if !(punctuation == '.'
+            && previous == Some('.')
+            && previous2 == Some('.')
+            && (next.is_ascii_alphabetic() || crate::script::is_arabic_letter(next)))
+        {
             return false;
         }
     }
