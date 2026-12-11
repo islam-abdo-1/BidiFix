@@ -429,7 +429,7 @@ fn has_inner_upper(text: &str) -> bool {
 /// letters such as `ك` map to `;`, so a dictionary hit that ignores those
 /// characters would accept arbitrary Arabic words by accident.
 fn is_valid_latin_candidate(text: &str) -> bool {
-    let trimmed = text.trim_end_matches(|ch| matches!(ch, '.' | ',' | '!' | '?'));
+    let trimmed = text.trim_end_matches(['.', ',', '!', '?']);
     if trimmed.is_empty() {
         return false;
     }
