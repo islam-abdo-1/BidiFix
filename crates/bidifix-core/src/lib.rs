@@ -71,7 +71,7 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
         text = visual::repair(&text, &mut report);
     }
     text = spacing::fix_spacing(&text, options, &mut report);
-    if options.fix_direction {
+    if options.fix_direction || options.isolate_bracketed_segments {
         text = direction::stabilize(&text, options, &mut report);
     }
 

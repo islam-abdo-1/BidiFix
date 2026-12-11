@@ -61,9 +61,11 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
             (line, line_mask)
         };
 
-        if let Some(mark) = line_mark(line, line_mask, options) {
-            out.push(mark);
-            marks += 1;
+        if options.fix_direction {
+            if let Some(mark) = line_mark(line, line_mask, options) {
+                out.push(mark);
+                marks += 1;
+            }
         }
         out.push_str(line);
     }
