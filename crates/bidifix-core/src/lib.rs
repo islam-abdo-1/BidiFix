@@ -157,8 +157,8 @@ mod tests {
         for input in [
             "الـ",
             "الــ",
-            "ا\u0640ل",
-            "إن\u0640ه",
+            "ا\u{0640}ل",
+            "إن\u{0640}ه",
             "إنه",
             "إنه كتاب جديد",
             "قال الـ كتاب اليوم",
@@ -205,11 +205,11 @@ mod tests {
     fn explicit_overrides_are_preserved() {
         let options = FixOptions::default();
         for input in [
-            "\u202Bابحرم\u202C",
-            "\u202Eابحرم\u202C",
-            "\u2066ابحرم\u2069",
-            "\u2068olleh\u2069",
-            "قال \u202Bابحرم\u202C اليوم",
+            "\u{202B}ابحرم\u{202C}",
+            "\u{202E}ابحرم\u{202C}",
+            "\u{2066}ابحرم\u{2069}",
+            "\u{2068}olleh\u{2069}",
+            "قال \u{202B}ابحرم\u{202C} اليوم",
         ] {
             assert_eq!(run_with(input, &options), input, "changed: {input:?}");
         }
