@@ -109,8 +109,8 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
     // conversions for short or inflected words — an Arabic word like معا
     // scores ~9 on its own, so `luh` at the end of a wrong-layout sentence
     // stays Latin even when five neighbours already converted confidently.
-    // When the line direction is established (hint) and a strict majority
-    // of the eligible tokens already converted that way (at least three),
+    // When the line direction is established (hint) and at least half of
+    // the eligible tokens already converted that way (at least three),
     // the remaining low-confidence tokens in the same script follow the
     // line instead of being judged alone. Tokens that already look correct
     // in their own script (source >= SOURCE_KEEP) are never eligible, so a
@@ -134,7 +134,7 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
                 converted_hint += 1;
             }
         }
-        if converted_hint >= COMPLETION_MIN_CONVERTED && converted_hint * 2 > eligible {
+        if converted_hint >= COMPLETION_MIN_CONVERTED && converted_hint * 2 >= eligible {
             for outcome in &mut outcomes {
                 if outcome.conversion != Conversion::None {
                     continue;

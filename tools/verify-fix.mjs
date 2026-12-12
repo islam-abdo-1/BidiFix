@@ -51,6 +51,7 @@ const cases = [
     "المعادلة: 5+234x3 (53)",
     `المعادلة: ${LRI}5+234x3 (53)${PDI}`,
   ],
+  ["greeting half converts then completes", "hgsghl ugd;l , vpli hggl , fvh;hji dh;vhl", "السلام عليكم و رحمه الله و بركاته يكرم"],
   // Guards: correct text does not change.
   ["math preserved", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a.", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a."],
   ["integral assignment isolated", "التكامل ∫₀¹ x² dx = 1/3 يعني المساحة تحت المنحنى y = x² هي 33.3%.", `التكامل ∫${LRI}₀¹ x² dx = 1/3${PDI} يعني المساحة تحت المنحنى ${LRI}y = x²${PDI} هي 33.3%.`],

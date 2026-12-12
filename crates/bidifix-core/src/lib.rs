@@ -509,6 +509,21 @@ mod tests {
     }
 
     #[test]
+    fn greeting_sentence_converts_completely() {
+        // Exactly half of the eligible tokens convert confidently on their
+        // own (السلام / عليكم / الله); the rest are inflected forms whose
+        // individual scores are too low. Completion must still trigger:
+        // half is enough evidence that the whole line is wrong-layout.
+        assert_eq!(
+            run_with(
+                "hgsghl ugd;l , vpli hggl , fvh;hji dh;vhl",
+                &FixOptions::default()
+            ),
+            "السلام عليكم و رحمه الله و بركاته يكرم"
+        );
+    }
+
+    #[test]
     fn short_dictionary_tokens_convert_at_line_completion() {
         // `agh` is a frequency-list English interjection, but at the head
         // of an established wrong-layout line it is Arabic keys (شلا), not
