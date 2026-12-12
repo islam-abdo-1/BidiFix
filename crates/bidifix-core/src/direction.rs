@@ -352,18 +352,30 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
         if digit_groups >= 2 && arithmetic_ops >= 2 {
             return true;
         }
-        // Or a bracketed number segment (`(6345)`), whose brackets mirror
-        // and drift away from the digits in an RTL paragraph.
+        // Or a bracketed segment with real equation content inside
+        // (`(5+3)`): its brackets mirror and drift away from the digits in
+        // an RTL paragraph. A lone bracketed number (`النتيجة (123) صحيحة`)
+        // already displays correctly and stays untouched.
         let mut stack: Vec<(char, usize)> = Vec::new();
         for (pos, (_, ch, _)) in slice.iter().enumerate() {
             match ch {
                 '(' | '[' | '{' => stack.push((*ch, pos)),
                 ')' | ']' | '}' => {
                     if let Some((_, open_pos)) = stack.pop() {
-                        if slice[open_pos + 1..pos]
-                            .iter()
-                            .any(|(_, inner, _)| is_digit(*inner))
-                        {
+                        let mut inner_groups = 0usize;
+                        let mut inner_in_group = false;
+                        let mut inner_ops = 0usize;
+                        for (_, inner, _) in &slice[open_pos + 1..pos] {
+                            let digit = is_digit(*inner);
+                            if digit && !inner_in_group {
+                                inner_groups += 1;
+                            }
+                            inner_in_group = digit;
+                            if matches!(*inner, '+' | '-' | '\u{2212}' | '×' | '÷') {
+                                inner_ops += 1;
+                            }
+                        }
+                        if inner_groups >= 2 || inner_ops >= 1 {
                             return true;
                         }
                     }
