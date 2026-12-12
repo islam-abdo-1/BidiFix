@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-12
+
+### Fixed
+
+- Bracket/sign isolation is now general: any digit-bearing left-to-right run with brackets, arithmetic signs, a range, or an assignment/comparison inside an Arabic-dominant line is wrapped in a directional isolate as one unit (e.g. `(5-3) × 2 = 4`, `x = -5`, `5-10`, `(6345) (53)`, `e^(-x) + 1 = 0`). Arabic prose lines containing `=` are no longer skipped as code lines for isolation (they still never receive direction marks, and real code lines are still skipped). A lone bracketed number (`النتيجة (123) صحيحة`) and single bare numbers remain untouched.
+- Short dictionary false-friend tokens at the head of an established wrong-layout line (e.g. `agh` → شلا) now convert with the rest of the line instead of staying Latin and forcing a direction mark.
+
 ## [0.1.10] - 2026-12-12
 
 ### Fixed
