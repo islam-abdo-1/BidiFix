@@ -321,7 +321,7 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
                 }
             }
             Script::Arabic => {
-                if info.mapped < 2 || info.has_marks {
+                if info.mapped < 3 || info.has_marks {
                     continue;
                 }
                 let source = arabic_score(token);
@@ -597,9 +597,12 @@ fn push_candidate(
         }
 
         // One-key tokens are too ambiguous to convert on their own
-        // (`a`, `i`); two-key words convert when the score gates below
-        // pass or the rest of the line already points one way.
-        if mapped < 2 && hint != Some(direction) && !short_allowed {
+        // (`a`, `i`). Two-key words convert toward Arabic when the score
+        // gates below pass (`gh` → لا), but toward Latin they still need
+        // line evidence: two-letter Arabic fragments collide with short
+        // English words (شف/at, هي/in) and real Arabic must not flip.
+        let min_mapped = if direction == Direction::ToLatin { 3 } else { 2 };
+        if mapped < min_mapped && hint != Some(direction) && !short_allowed {
             return;
         }
     }
