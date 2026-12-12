@@ -109,33 +109,15 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
     // conversions for short or inflected words — an Arabic word like معا
     // scores ~9 on its own, so `luh` at the end of a wrong-layout sentence
     // stays Latin even when five neighbours already converted confidently.
-    // When the line direction is established (hint) and at least half of
-    // the eligible tokens already converted that way (at least three),
+    // Once the line direction is established by the hint (aggregate score
+    // evidence over the whole line, no token-count or majority condition),
     // the remaining low-confidence tokens in the same script follow the
     // line instead of being judged alone. Tokens that already look correct
     // in their own script (source >= SOURCE_KEEP) are never eligible, so a
     // deliberate English word inside Arabic gibberish keeps its spelling
     // whenever it scores like real English.
     if let Some(direction) = hint {
-        let mut eligible = 0usize;
-        let mut converted_hint = 0usize;
-        for outcome in &outcomes {
-            let token = &line[outcome.start..outcome.end];
-            if mask
-                .get(outcome.start..outcome.end)
-                .map(|slice| slice.iter().any(|flag| *flag))
-                .unwrap_or(true)
-                || !completion_eligible(token, direction)
-            {
-                continue;
-            }
-            eligible += 1;
-            if outcome.conversion == Conversion::CrossScript {
-                converted_hint += 1;
-            }
-        }
-        if converted_hint >= COMPLETION_MIN_CONVERTED && converted_hint * 2 >= eligible {
-            for outcome in &mut outcomes {
+        for outcome in &mut outcomes {
                 if outcome.conversion != Conversion::None {
                     continue;
                 }
@@ -156,25 +138,33 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
                     outcome.conversion = Conversion::CrossScript;
                     continue;
                 }
-                // Short dictionary false friends (`agh` is in the frequency
-                // list, but in an established wrong-layout line it is the
-                // Arabic keys the user pressed, not an English word): at
-                // completion time a 2-3 letter all-Latin token converts by
-                // direct mapping even when it scored like correct English.
+                // Frequency-list false friends (`agh` is in the big
+                // frequency dictionary, but in an established wrong-layout
+                // line it is the Arabic keys the user pressed, not an
+                // English word): a token whose only dictionary evidence is
+                // the frequency list (never the curated core vocabulary)
+                // converts by direct mapping at completion time, even
+                // though it scored like correct English.
                 if direction == Direction::ToArabic {
-                    let letters: Vec<char> = token.chars().collect();
-                    if (2..=3).contains(&letters.len())
-                        && letters.iter().all(|ch| ch.is_ascii_alphabetic())
+                    let info = classify(token);
+                    let dict_only =
+                        word_in(&EN_WORDS, token) && !word_in(&EN_CURATED, token);
+                    if info.script == Script::Latin
+                        && info.mapped >= 2
+                        && !info.all_upper
+                        && !info.has_marks
+                        && !has_inner_upper(token)
+                        && english_score(token) >= SOURCE_KEEP
+                        && dict_only
                     {
                         outcome.replacement = map_latin_to_arabic(token);
                         outcome.conversion = Conversion::CrossScript;
                         continue;
                     }
                 }
-                if let Some(candidate) = completion_candidate(token, direction) {
-                    outcome.replacement = candidate;
-                    outcome.conversion = Conversion::CrossScript;
-                }
+            if let Some(candidate) = completion_candidate(token, direction) {
+                outcome.replacement = candidate;
+                outcome.conversion = Conversion::CrossScript;
             }
         }
     }
@@ -303,9 +293,10 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
         let info = classify(token);
         match info.script {
             Script::Latin => {
-                // Requiring three mapped characters keeps short collisions such
-                // as `td` (Arabic `في`) from triggering a whole line.
-                if info.mapped < 3 || info.all_upper {
+                // Two-key tokens may vote too (`gh` for لا): the aggregate
+                // evidence threshold below, not a per-token letter count,
+                // keeps a lone collision from flipping a line.
+                if info.mapped < 2 || info.all_upper {
                     continue;
                 }
                 let source = english_score(token);
@@ -330,7 +321,7 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
                 }
             }
             Script::Arabic => {
-                if info.mapped < 3 || info.has_marks {
+                if info.mapped < 2 || info.has_marks {
                     continue;
                 }
                 let source = arabic_score(token);
@@ -605,10 +596,10 @@ fn push_candidate(
             return;
         }
 
-        // Two- and three-key words are ambiguous (`td`, `ls`, `id`). Only
-        // convert them when the rest of the line already points one way or
-        // the result is one of the common short words people type alone.
-        if mapped < 3 && hint != Some(direction) && !short_allowed {
+        // One-key tokens are too ambiguous to convert on their own
+        // (`a`, `i`); two-key words convert when the score gates below
+        // pass or the rest of the line already points one way.
+        if mapped < 2 && hint != Some(direction) && !short_allowed {
             return;
         }
     }
@@ -735,11 +726,10 @@ const GH_VARIANT_PENALTY: i32 = 5;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
-/// Line completion: at least this many tokens must already have converted
-/// in the hint direction before the remaining eligible tokens follow, and
-/// their converted reading may trail the source reading by at most this
-/// much score (short Arabic words score low even when they are right).
-const COMPLETION_MIN_CONVERTED: usize = 3;
+/// Line completion: a remaining token's converted reading may trail its
+/// source reading by at most this much score (short Arabic words score
+/// low even when they are right). No token-count or majority condition
+/// gates completion; the line hint's aggregate evidence decides.
 const COMPLETION_SLACK: i32 = 30;
 
 /// Short words whose Arabic-layout form is not a common Arabic word, so they

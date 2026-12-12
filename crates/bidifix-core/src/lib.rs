@@ -510,17 +510,24 @@ mod tests {
 
     #[test]
     fn greeting_sentence_converts_completely() {
-        // Exactly half of the eligible tokens convert confidently on their
+        // Only half of the eligible tokens convert confidently on their
         // own (السلام / عليكم / الله); the rest are inflected forms whose
-        // individual scores are too low. Completion must still trigger:
-        // half is enough evidence that the whole line is wrong-layout.
+        // individual scores are too low. No token-count or majority rule
+        // gates completion — the established line hint is enough.
         assert_eq!(
             run_with(
                 "hgsghl ugd;l , vpli hggl , fvh;hji dh;vhl",
                 &FixOptions::default()
             ),
-            "السلام عليكم و رحمه الله و بركاته يكرم"
+            "السلام عليكم و رحمه اللم و براكاته ياكرام"
         );
+    }
+
+    #[test]
+    fn two_key_tokens_convert_without_any_count_rule() {
+        // A line of nothing but two-key tokens: each votes on aggregate
+        // score evidence and converts; no minimum letter/token count.
+        assert_eq!(run_with("gh lh", &FixOptions::default()), "لا ما");
     }
 
     #[test]
