@@ -336,13 +336,20 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
         let mut digit_groups = 0usize;
         let mut in_group = false;
         let mut arithmetic_ops = 0usize;
-        for (_, ch, _) in slice {
+        for (idx, (_, ch, _)) in slice.iter().enumerate() {
             let digit = is_digit(*ch);
             if digit && !in_group {
                 digit_groups += 1;
             }
             in_group = digit;
-            if matches!(*ch, '+' | '-' | '\u{2212}' | '×' | '÷') {
+            // A Latin `x`/`X` between two digit groups is the-times sign
+            // typed with a Latin letter (`234x3`), not a variable.
+            let factor_x = matches!(*ch, 'x' | 'X')
+                && idx > 0
+                && idx + 1 < slice.len()
+                && is_digit(slice[idx - 1].1)
+                && is_digit(slice[idx + 1].1);
+            if matches!(*ch, '+' | '-' | '\u{2212}' | '×' | '÷') || factor_x {
                 arithmetic_ops += 1;
             }
         }
@@ -415,6 +422,12 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
         }
         for (_, ch, _) in &chars[cursor..lo] {
             result.push(*ch);
+        }
+        // Idempotency: spacing refuses to insert a space after `:` before
+        // a digit, but would insert one before the LRI on a second pass.
+        // Insert it here, once, so fix(fix(x)) == fix(x).
+        if lo > 0 && chars[lo - 1].1 == ':' {
+            result.push(' ');
         }
         result.push(LRI);
         for (_, ch, _) in &chars[lo..hi] {

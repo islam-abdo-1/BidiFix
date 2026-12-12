@@ -411,12 +411,12 @@ mod tests {
         let input = "gh lh hkjd 'gujdi hgwfo [vfdi , hkh luh";
         assert_eq!(
             run_with(input, &FixOptions::default()),
-            "لا ما انتي طلعتيه الصبخ جربيه, انا معا"
+            "لا ما انتي طلعتيه الصبخ جربيه و انا معا"
         );
         // The layout preset (in-place shortcut) completes it as well.
         assert_eq!(
             run_with(input, &FixOptions::layout_only()),
-            "لا ما انتي طلعتيه الصبخ جربيه, انا معا"
+            "لا ما انتي طلعتيه الصبخ جربيه و انا معا"
         );
     }
 
@@ -442,6 +442,20 @@ mod tests {
         assert_eq!(
             run_with("المعادلة: 5+234×3 (6345) (53)", &FixOptions::layout_only()),
             "المعادلة: \u{2066}5+234×3 (6345) (53)\u{2069}"
+        );
+        // No space after the colon: the isolate pass inserts it once, so a
+        // second pass changes nothing (spacing alone would not be stable).
+        let nospace = "المعادلة:5+234×3 (6345) (53)";
+        let once = run_with(nospace, &FixOptions::layout_only());
+        assert_eq!(
+            once,
+            "المعادلة: \u{2066}5+234×3 (6345) (53)\u{2069}"
+        );
+        assert_eq!(run_with(&once, &FixOptions::layout_only()), once);
+        // A Latin `x` between digit groups is a times sign, not a variable.
+        assert_eq!(
+            run_with("المعادلة: 5+234x3 (53)", &FixOptions::layout_only()),
+            "المعادلة: \u{2066}5+234x3 (53)\u{2069}"
         );
         let input = "عندي 5 كتب و 12 قلم";
         assert_eq!(run_with(input, &FixOptions::layout_only()), input);

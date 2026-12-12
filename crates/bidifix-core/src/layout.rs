@@ -147,6 +147,15 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
                 {
                     continue;
                 }
+                // A standalone `,` between spaces is the Arabic و typed on
+                // the English layout (the و key sits on `,`). It classifies
+                // as no-script, so completion handles it explicitly once
+                // the line direction is established.
+                if direction == Direction::ToArabic && token == "," {
+                    outcome.replacement = "و".to_string();
+                    outcome.conversion = Conversion::CrossScript;
+                    continue;
+                }
                 if let Some(candidate) = completion_candidate(token, direction) {
                     outcome.replacement = candidate;
                     outcome.conversion = Conversion::CrossScript;

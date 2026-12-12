@@ -24,7 +24,7 @@ const cases = [
   [
     "wrong-layout sentence",
     "gh lh hkjd 'gujdi hgwfo [vfdi , hkh luh",
-    "لا ما انتي طلعتيه الصبخ جربيه, انا معا",
+    "لا ما انتي طلعتيه الصبخ جربيه و انا معا",
   ],
   // Screenshot: an LTR equation tail inside an Arabic line stays one unit.
   [
@@ -38,6 +38,18 @@ const cases = [
     "reversed brackets around numbers",
     "المعادلة: )53( 6345 )3+432+5(",
     `المعادلة: ${LRI}(53) 6345 (3+432+5)${PDI}`,
+  ],
+  // No space after the colon: isolate inserts it once (idempotent), and a
+  // Latin x between digit groups counts as a times sign.
+  [
+    "equation no-space idempotent",
+    "المعادلة:5+234×3 (6345) (53)",
+    `المعادلة: ${LRI}5+234×3 (6345) (53)${PDI}`,
+  ],
+  [
+    "equation latin x factor",
+    "المعادلة: 5+234x3 (53)",
+    `المعادلة: ${LRI}5+234x3 (53)${PDI}`,
   ],
   // Guards: correct text does not change.
   ["math preserved", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a.", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a."],
