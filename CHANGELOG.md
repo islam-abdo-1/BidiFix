@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-13
+
+### Fixed
+
+- Removed the token-count and majority conditions from wrong-layout line completion: once the line direction is established by aggregate score evidence, every remaining low-confidence word follows — sentences where only half the words converted confidently (e.g. a greeting typed entirely on the wrong layout) now convert completely instead of staying half-gibberish. Two-key tokens (`gh` → لا) also vote and convert toward Arabic; the two-key guard remains only for Arabic→Latin flips, where short fragments collide with short English words.
+
 ## [0.1.11] - 2026-12-12
 
 ### Fixed
