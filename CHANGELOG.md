@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-12
+
 ### Fixed
 
 - Wrong-layout sentences now convert completely instead of leaving short or inflected words behind: once a strict majority of a line's eligible words have converted in one direction, the remaining low-confidence words follow the line direction (line completion). Real English/Arabic words that already read correctly are never eligible.
