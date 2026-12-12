@@ -26,10 +26,12 @@ pub fn run_layout_fix(app: &AppHandle) {
 }
 
 /// Capture the current selection without pasting anything back, then open
-/// the fixer window in mixed-direction mode so the user can read the
-/// before/after result in BidiFix and copy it from there. This is the
-/// second shortcut: it serves read-only surfaces like chat answers that
-/// cannot be edited in place.
+/// the fixer window with the FULL fix (keyboard layout, visual order and
+/// direction) so the user can read the before/after result in BidiFix and
+/// copy it from there. This is the second shortcut: it serves read-only
+/// surfaces like chat answers that cannot be edited in place. Running the
+/// full fix here matters: selection text is very often Arabic typed on an
+/// English keyboard, and a direction-only pass would leave it untouched.
 pub fn capture_and_open_mixed(app: &AppHandle) {
     let state = app.state::<AppState>();
     if state.busy.swap(true, Ordering::SeqCst) {
@@ -38,13 +40,15 @@ pub fn capture_and_open_mixed(app: &AppHandle) {
     let _guard = BusyGuard(state.inner());
 
     if own_window_active() {
-        tray::show_fixer(app);
+        // Reset any stale pending mode: showing the window bare would keep
+        // whatever mode a previous capture left behind.
+        tray::open_fallback_with(app, None, "full");
         return;
     }
 
     let Some(origin) = foreground_pid() else {
         tray::notify(app, "no-selection", "");
-        tray::open_fallback_with(app, None, "bidi");
+        tray::open_fallback_with(app, None, "full");
         return;
     };
 
@@ -55,7 +59,7 @@ pub fn capture_and_open_mixed(app: &AppHandle) {
     if foreground_pid() != Some(origin) {
         restore(&snapshot);
         tray::notify(app, "focus-changed", "");
-        tray::open_fallback_with(app, None, "bidi");
+        tray::open_fallback_with(app, None, "full");
         return;
     }
 
@@ -67,10 +71,10 @@ pub fn capture_and_open_mixed(app: &AppHandle) {
     restore(&snapshot);
 
     match captured {
-        Some(text) => tray::open_fallback_with(app, Some(text), "bidi"),
+        Some(text) => tray::open_fallback_with(app, Some(text), "full"),
         None => {
             tray::notify(app, "no-selection", "");
-            tray::open_fallback_with(app, None, "bidi");
+            tray::open_fallback_with(app, None, "full");
         }
     }
 }

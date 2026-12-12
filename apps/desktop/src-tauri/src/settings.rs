@@ -36,6 +36,13 @@ pub struct Settings {
     /// Set once the legacy default shortcut pair (Ctrl+D / Ctrl+S) has been
     /// migrated to the safe defaults. Keeps a deliberate later choice.
     pub shortcuts_migrated: bool,
+    /// Set when the user deliberately saves a shortcut pair in Settings.
+    /// The legacy-pair migration must not override a deliberate choice, but
+    /// it also must not be permanently disarmed merely because the older
+    /// `shortcuts_migrated` flag was set while a different pair was active
+    /// (real installs ended up migrated=true with the legacy pair intact).
+    #[serde(default)]
+    pub shortcuts_explicit: bool,
     pub notifications: bool,
     pub language: Language,
 }
@@ -50,6 +57,7 @@ impl Default for Settings {
             autostart: true,
             autostart_migrated: false,
             shortcuts_migrated: false,
+            shortcuts_explicit: false,
             notifications: true,
             language: Language::En,
         }
@@ -137,13 +145,14 @@ pub fn normalize(settings: &mut Settings, warnings: &mut Vec<Warning>) {
     // browser bookmark/save everywhere and with this window's own Ctrl+S
     // save. Migrate exactly that legacy pair to the safe defaults once,
     // with a visible warning; combinations chosen afterwards are kept.
-    if !settings.shortcuts_migrated {
-        settings.shortcuts_migrated = true;
-        if settings.shortcut == "Ctrl+D" && settings.fallback_shortcut == "Ctrl+S" {
-            settings.shortcut = DEFAULT_SHORTCUT.to_string();
-            settings.fallback_shortcut = DEFAULT_FALLBACK_SHORTCUT.to_string();
-            warnings.push(Warning::new("shortcuts-reset", ""));
-        }
+    settings.shortcuts_migrated = true;
+    if settings.shortcut == "Ctrl+D"
+        && settings.fallback_shortcut == "Ctrl+S"
+        && !settings.shortcuts_explicit
+    {
+        settings.shortcut = DEFAULT_SHORTCUT.to_string();
+        settings.fallback_shortcut = DEFAULT_FALLBACK_SHORTCUT.to_string();
+        warnings.push(Warning::new("shortcuts-reset", ""));
     }
     match hotkey::parse(&settings.shortcut) {
         Ok(parsed) => settings.shortcut = parsed.text,

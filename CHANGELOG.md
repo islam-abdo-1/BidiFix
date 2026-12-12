@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- Wrong-layout sentences now convert completely instead of leaving short or inflected words behind: once a strict majority of a line's eligible words have converted in one direction, the remaining low-confidence words follow the line direction (line completion). Real English/Arabic words that already read correctly are never eligible.
+- Equations inside Arabic lines stay one left-to-right unit: digit/operator/bracket runs (e.g. `5+234×3 (6345) (53)`) are wrapped in a directional isolate in RTL-dominant lines instead of being reordered into floating number chunks; a single bare number is still left alone.
+- Reversed bracket pairs around numbers and equations (`)53(`, `)3+432+5(`) are now swapped back: digits count as direction evidence when detecting a mirrored pair.
+- Desktop: the capture shortcut's fixer window now runs the full fix (layout, visual order and direction) on the captured selection; manual edits always disable any stale capture mode, and the mode is applied even when a pending item carries no text.
+- Desktop: the legacy Ctrl+D/Ctrl+S shortcut pair migrates to the safe defaults even if the one-time migration flag was already consumed; a pair deliberately saved in Settings is kept.
+- Store/app icons: the white logo card now fills its canvas (no baked black background in the box art/poster, which were mostly near-black), and MSIX tiles use a white background so the card blends seamlessly instead of showing a dark frame.
+
 ## [0.1.9] - 2026-12-12
 
 ### Fixed

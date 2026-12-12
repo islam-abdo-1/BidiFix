@@ -54,7 +54,9 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
         let isolated;
         let isolated_mask;
         let (line, line_mask) = if options.isolate_bracketed_segments {
-            isolated = isolate_bracket_segments(line, line_mask, &mut marks);
+            let bracketed = isolate_bracket_segments(line, line_mask, &mut marks);
+            let bracketed_mask = protect::protected_mask(&bracketed);
+            isolated = isolate_ltr_runs_in_rtl(&bracketed, &bracketed_mask, &mut marks);
             isolated_mask = protect::protected_mask(&isolated);
             (isolated.as_str(), &isolated_mask[..])
         } else {
@@ -275,6 +277,147 @@ fn isolate_bracket_segments(
     result
 }
 
+/// Wrap left-to-right runs — equations, digit groups with operators or
+/// brackets, dates — in a directional isolate when they sit inside an
+/// RTL-dominant line. Without the isolate the Unicode bidi algorithm
+/// splits the run into level-2 chunks and reorders the chunks (and mirrors
+/// the brackets), so `المعادلة: 5+234×3 (6345) (53)` displays as a garbled
+/// sequence of floating number groups in RTL surfaces. A single bare
+/// number is left alone: it already displays correctly via level runs, and
+/// wrapping every quantity in Arabic prose would pepper it with marks.
+fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> String {
+    let chars: Vec<(usize, char, bool)> = line
+        .char_indices()
+        .map(|(index, ch)| (index, ch, mask.get(index).copied().unwrap_or(false)))
+        .collect();
+
+    let (rtl, ltr) = strong_counts(&chars);
+    if rtl == 0 || rtl <= ltr {
+        return line.to_string();
+    }
+
+    fn is_run_char(ch: char) -> bool {
+        matches!(bidi_class(ch), BidiClass::EN | BidiClass::AN | BidiClass::L)
+            || matches!(
+                ch,
+                '+' | '-'
+                    | '\u{2212}'
+                    | '×'
+                    | '÷'
+                    | '='
+                    | '<'
+                    | '>'
+                    | '/'
+                    | '.'
+                    | ','
+                    | ':'
+                    | '%'
+                    | '('
+                    | ')'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
+                    | ' '
+            )
+    }
+
+    fn is_edge_char(ch: char) -> bool {
+        matches!(bidi_class(ch), BidiClass::EN | BidiClass::AN | BidiClass::L)
+            || matches!(ch, '(' | ')' | '[' | ']' | '{' | '}')
+    }
+
+    fn qualifies(slice: &[(usize, char, bool)]) -> bool {
+        if slice.len() < 3 {
+            return false;
+        }
+        let is_digit = |ch: char| matches!(bidi_class(ch), BidiClass::EN | BidiClass::AN);
+        // Digit groups: maximal consecutive-digit sequences.
+        let mut digit_groups = 0usize;
+        let mut in_group = false;
+        let mut arithmetic_ops = 0usize;
+        for (_, ch, _) in slice {
+            let digit = is_digit(*ch);
+            if digit && !in_group {
+                digit_groups += 1;
+            }
+            in_group = digit;
+            if matches!(*ch, '+' | '-' | '\u{2212}' | '×' | '÷') {
+                arithmetic_ops += 1;
+            }
+        }
+        // A real multi-number equation tail (`5+234×3`) qualifies; a lone
+        // assignment (`b = -3`, `dx = 1/3`) already displays correctly as a
+        // level run and must stay untouched.
+        if digit_groups >= 2 && arithmetic_ops >= 2 {
+            return true;
+        }
+        // Or a bracketed number segment (`(6345)`), whose brackets mirror
+        // and drift away from the digits in an RTL paragraph.
+        let mut stack: Vec<(char, usize)> = Vec::new();
+        for (pos, (_, ch, _)) in slice.iter().enumerate() {
+            match ch {
+                '(' | '[' | '{' => stack.push((*ch, pos)),
+                ')' | ']' | '}' => {
+                    if let Some((_, open_pos)) = stack.pop() {
+                        if slice[open_pos + 1..pos]
+                            .iter()
+                            .any(|(_, inner, _)| is_digit(*inner))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    let mut result = String::with_capacity(line.len() + 16);
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+    while index < chars.len() {
+        if chars[index].2 || !is_run_char(chars[index].1) {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < chars.len() && !chars[index].2 && is_run_char(chars[index].1) {
+            index += 1;
+        }
+        let (mut lo, mut hi) = (start, index);
+        while lo < hi && !is_edge_char(chars[lo].1) {
+            lo += 1;
+        }
+        while hi > lo && !is_edge_char(chars[hi - 1].1) {
+            hi -= 1;
+        }
+        if lo >= hi || !qualifies(&chars[lo..hi]) {
+            continue;
+        }
+        // Already isolated (e.g. by the bracket pass): leave it alone.
+        let already = (lo > 0 && chars[lo - 1].1 == LRI) || (hi < chars.len() && chars[hi].1 == PDI);
+        if already {
+            continue;
+        }
+        for (_, ch, _) in &chars[cursor..lo] {
+            result.push(*ch);
+        }
+        result.push(LRI);
+        for (_, ch, _) in &chars[lo..hi] {
+            result.push(*ch);
+        }
+        result.push(PDI);
+        cursor = hi;
+        *marks += 1;
+    }
+    for (_, ch, _) in &chars[cursor..] {
+        result.push(*ch);
+    }
+    result
+}
+
 /// Stage 1.5: swap reversed bracket pairs back to logical order.
 ///
 /// Text copied from a visual-order source (a PDF, a screenshot OCR, some
@@ -433,7 +576,10 @@ fn reversed_pair_end(
         }
         match bidi_class(ch) {
             BidiClass::R | BidiClass::AL => rtl += 1,
-            BidiClass::L => ltr += 1,
+            // Digits are direction evidence too: a reversed pair around a
+            // number or equation (`)53(`, `)3+432+5(`) has no strong
+            // letters, but its contents still read left-to-right.
+            BidiClass::L | BidiClass::EN | BidiClass::AN => ltr += 1,
             _ => {}
         }
         index += 1;

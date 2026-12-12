@@ -20,14 +20,14 @@ fn labels(language: Language) -> Labels {
     match language {
         Language::En => Labels {
             fix_layout: "Fix keyboard layout",
-            fix_mixed: "Fix mixed direction…",
+            fix_mixed: "Capture selection and fix…",
             fix_text: "Fix text…",
             settings: "Settings…",
             quit: "Quit BidiFix",
         },
         Language::Ar => Labels {
             fix_layout: "إصلاح تخطيط لوحة المفاتيح",
-            fix_mixed: "إصلاح اتجاه النص المختلط…",
+            fix_mixed: "التقاط التحديد وإصلاحه…",
             fix_text: "إصلاح نص…",
             settings: "الإعدادات…",
             quit: "خروج من BidiFix",

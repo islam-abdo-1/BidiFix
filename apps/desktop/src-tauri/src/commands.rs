@@ -68,6 +68,14 @@ pub async fn save_settings(
     next: Settings,
 ) -> Result<SaveOutcome, CommandError> {
     let mut next = next;
+    // A pair the user deliberately changes in Settings is explicit: the
+    // legacy-pair migration in normalize must keep it from now on.
+    let current = state.snapshot();
+    if next.shortcut != current.shortcut
+        || next.fallback_shortcut != current.fallback_shortcut
+    {
+        next.shortcuts_explicit = true;
+    }
     let mut warnings = Vec::new();
     settings::normalize(&mut next, &mut warnings);
     persist(&app, state.inner(), next, warnings)

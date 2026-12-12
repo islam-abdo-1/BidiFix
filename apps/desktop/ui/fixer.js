@@ -50,9 +50,10 @@
     els.strictNote.textContent = tr("localNote");
   }
 
-  // The second shortcut opens this window in mixed-direction-only mode
-  // (keyboard layout untouched). Say so out loud instead of letting the
-  // user discover it by pressing Fix and seeing nothing happen.
+  // Older builds opened this window in mixed-direction-only mode from the
+  // second shortcut (keyboard layout untouched). Captures now run the full
+  // fix, but if a "bidi" pending mode ever arrives, say so out loud instead
+  // of letting the user discover it by pressing Fix and seeing nothing.
   function renderMode() {
     if (!els.mode) return;
     if (currentMode === "bidi") {
@@ -111,11 +112,15 @@
   async function pullPending() {
     try {
       const pending = await call("take_fallback_text");
+      if (!pending) return;
+      // Apply the mode even when there is no text: an empty pending item
+      // (manual tray open) must not leave a stale mode from an earlier
+      // capture attached to this long-lived hidden window.
+      currentMode = pending.mode || "full";
+      renderMode();
       // An empty pending item means "open the window", not "clear the
       // user's manual text", so only replace the input when there is text.
-      if (pending && typeof pending.text === "string" && pending.text.length > 0) {
-        currentMode = pending.mode || "full";
-        renderMode();
+      if (typeof pending.text === "string" && pending.text.length > 0) {
         els.input.value = pending.text;
         updateCount();
         resetOutput();
@@ -205,7 +210,15 @@
     els.paste.addEventListener("click", pasteFromClipboard);
     els.clear.addEventListener("click", clearAll);
 
-    els.input.addEventListener("input", updateCount);
+    els.input.addEventListener("input", () => {
+      updateCount();
+      // Typing or pasting by hand always means the full fix; never let a
+      // capture mode stick to text the user is now editing manually.
+      if (currentMode !== "full") {
+        currentMode = "full";
+        renderMode();
+      }
+    });
 
     els.input.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {

@@ -400,4 +400,60 @@ mod tests {
             assert_eq!(run_with(input, &options), input, "changed: {input:?}");
         }
     }
+
+    #[test]
+    fn wrong_layout_sentence_converts_completely() {
+        // Real-world sentence typed entirely on the English layout. The
+        // short/inflected tokens (`'gujdi`, `[vfdi`, `luh`) score too low
+        // individually, but the line direction is established by the rest,
+        // so line completion converts them too instead of leaving a
+        // half-Arabic, half-gibberish result behind.
+        let input = "gh lh hkjd 'gujdi hgwfo [vfdi , hkh luh";
+        assert_eq!(
+            run_with(input, &FixOptions::default()),
+            "لا ما انتي طلعتيه الصبخ جربيه, انا معا"
+        );
+        // The layout preset (in-place shortcut) completes it as well.
+        assert_eq!(
+            run_with(input, &FixOptions::layout_only()),
+            "لا ما انتي طلعتيه الصبخ جربيه, انا معا"
+        );
+    }
+
+    #[test]
+    fn line_completion_keeps_confident_english() {
+        // One wrong-layout word inside correct English: only that word
+        // converts; the completion pass must not flip the English around it.
+        assert_eq!(
+            run_with("hello world lvpfh today", &FixOptions::default()),
+            "hello world مرحبا today"
+        );
+        // Correct Arabic with a deliberate English term stays untouched.
+        let input = "انا بحب Netflix جدا";
+        assert_eq!(run_with(input, &FixOptions::default()), input);
+    }
+
+    #[test]
+    fn equation_run_is_isolated_inside_arabic_line() {
+        // An LTR equation tail inside an Arabic sentence: without an
+        // isolate, RTL surfaces reorder the number chunks and mirror the
+        // brackets. The desktop presets (isolate on) wrap the whole tail;
+        // a single bare number is not wrapped.
+        assert_eq!(
+            run_with("المعادلة: 5+234×3 (6345) (53)", &FixOptions::layout_only()),
+            "المعادلة: \u{2066}5+234×3 (6345) (53)\u{2069}"
+        );
+        let input = "عندي 5 كتب و 12 قلم";
+        assert_eq!(run_with(input, &FixOptions::layout_only()), input);
+    }
+
+    #[test]
+    fn reversed_brackets_around_numbers_are_swapped() {
+        // Visual-order copies of equations arrive with mirrored brackets
+        // around digit-only contents; digits count as direction evidence.
+        assert_eq!(
+            run_with("المعادلة: )53( 6345 )3+432+5(", &FixOptions::default()),
+            "المعادلة: (53) 6345 (3+432+5)"
+        );
+    }
 }

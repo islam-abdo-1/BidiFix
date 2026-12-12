@@ -76,36 +76,160 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
     }
 
     let hint = detect_direction(line, mask);
-    let mut out = String::with_capacity(line.len());
-    let mut last = 0usize;
-    let mut converted = 0usize;
-    let mut same_script_reversed = 0usize;
 
+    // First pass: convert each token on its own evidence, as before.
+    struct Outcome {
+        start: usize,
+        end: usize,
+        replacement: String,
+        conversion: Conversion,
+    }
+    let mut outcomes: Vec<Outcome> = Vec::new();
     for (start, end) in token_ranges(line) {
-        out.push_str(&line[last..start]);
         let token = &line[start..end];
         let protected = mask
             .get(start..end)
             .map(|slice| slice.iter().any(|flag| *flag))
             .unwrap_or(true);
 
-        if protected {
-            out.push_str(token);
+        let (replacement, conversion) = if protected {
+            (token.to_string(), Conversion::None)
         } else {
-            let (replacement, conversion) = convert_token(token, hint);
-            match conversion {
-                Conversion::CrossScript => converted += 1,
-                Conversion::SameScript => same_script_reversed += 1,
-                Conversion::None => {}
+            convert_token(token, hint)
+        };
+        outcomes.push(Outcome {
+            start,
+            end,
+            replacement,
+            conversion,
+        });
+    }
+
+    // Second pass (line completion): individual gates reject perfectly good
+    // conversions for short or inflected words — an Arabic word like معا
+    // scores ~9 on its own, so `luh` at the end of a wrong-layout sentence
+    // stays Latin even when five neighbours already converted confidently.
+    // When the line direction is established (hint) and a strict majority
+    // of the eligible tokens already converted that way (at least three),
+    // the remaining low-confidence tokens in the same script follow the
+    // line instead of being judged alone. Tokens that already look correct
+    // in their own script (source >= SOURCE_KEEP) are never eligible, so a
+    // deliberate English word inside Arabic gibberish keeps its spelling
+    // whenever it scores like real English.
+    if let Some(direction) = hint {
+        let mut eligible = 0usize;
+        let mut converted_hint = 0usize;
+        for outcome in &outcomes {
+            let token = &line[outcome.start..outcome.end];
+            if mask
+                .get(outcome.start..outcome.end)
+                .map(|slice| slice.iter().any(|flag| *flag))
+                .unwrap_or(true)
+                || !completion_eligible(token, direction)
+            {
+                continue;
             }
-            out.push_str(&replacement);
+            eligible += 1;
+            if outcome.conversion == Conversion::CrossScript {
+                converted_hint += 1;
+            }
         }
-        last = end;
+        if converted_hint >= COMPLETION_MIN_CONVERTED && converted_hint * 2 > eligible {
+            for outcome in &mut outcomes {
+                if outcome.conversion != Conversion::None {
+                    continue;
+                }
+                let token = &line[outcome.start..outcome.end];
+                if mask
+                    .get(outcome.start..outcome.end)
+                    .map(|slice| slice.iter().any(|flag| *flag))
+                    .unwrap_or(true)
+                {
+                    continue;
+                }
+                if let Some(candidate) = completion_candidate(token, direction) {
+                    outcome.replacement = candidate;
+                    outcome.conversion = Conversion::CrossScript;
+                }
+            }
+        }
+    }
+
+    let mut out = String::with_capacity(line.len());
+    let mut last = 0usize;
+    let mut converted = 0usize;
+    let mut same_script_reversed = 0usize;
+    for outcome in &outcomes {
+        out.push_str(&line[last..outcome.start]);
+        match outcome.conversion {
+            Conversion::CrossScript => converted += 1,
+            Conversion::SameScript => same_script_reversed += 1,
+            Conversion::None => {}
+        }
+        out.push_str(&outcome.replacement);
+        last = outcome.end;
     }
     out.push_str(&line[last..]);
 
     (out, converted, same_script_reversed)
 }
+
+/// Is this token a candidate for line completion in `direction`? Only
+/// low-confidence words in the direction's source script qualify; words
+/// that already read correctly in their own script never do.
+fn completion_eligible(token: &str, direction: Direction) -> bool {
+    let info = classify(token);
+    if info.mapped < 2 || info.all_upper || info.has_marks || has_inner_upper(token) {
+        return false;
+    }
+    match direction {
+        Direction::ToArabic => {
+            info.script == Script::Latin && english_score(token) < SOURCE_KEEP
+        }
+        Direction::ToLatin => {
+            info.script == Script::Arabic && arabic_score(token) < SOURCE_KEEP
+        }
+    }
+}
+
+/// The completion candidate for a token, when its converted reading is not
+/// wildly implausible next to the source reading. The source must not
+/// already read confidently in its own script.
+fn completion_candidate(token: &str, direction: Direction) -> Option<String> {
+    if !completion_eligible(token, direction) {
+        return None;
+    }
+    match direction {
+        Direction::ToArabic => {
+            let source = english_score(token);
+            if source >= SOURCE_CONFIDENT {
+                return None;
+            }
+            let (candidate, score) = best_latin_to_arabic(token);
+            if candidate != token && score >= source - COMPLETION_SLACK {
+                Some(candidate)
+            } else {
+                None
+            }
+        }
+        Direction::ToLatin => {
+            let source = arabic_score(token);
+            if source >= SOURCE_CONFIDENT {
+                return None;
+            }
+            let (candidate, score) = best_arabic_to_latin(token);
+            if candidate != token
+                && is_valid_latin_candidate(&candidate)
+                && score >= source - COMPLETION_SLACK
+            {
+                Some(candidate)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Conversion {
@@ -587,6 +711,12 @@ const GH_VARIANT_PENALTY: i32 = 5;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
+/// Line completion: at least this many tokens must already have converted
+/// in the hint direction before the remaining eligible tokens follow, and
+/// their converted reading may trail the source reading by at most this
+/// much score (short Arabic words score low even when they are right).
+const COMPLETION_MIN_CONVERTED: usize = 3;
+const COMPLETION_SLACK: i32 = 30;
 
 /// Short words whose Arabic-layout form is not a common Arabic word, so they
 /// can be repaired even when they appear on their own.
