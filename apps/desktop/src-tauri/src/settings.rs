@@ -266,11 +266,15 @@ mod tests {
     }
 
     #[test]
-    fn legacy_shortcut_pair_is_migrated_once() {
+    fn legacy_shortcut_pair_migrates_until_a_deliberate_choice() {
+        // Real installs reached migrated=true with the legacy pair still
+        // intact (the flag was consumed while another pair was active), so
+        // the flag alone must not disarm the migration.
         let mut settings = Settings {
             shortcut: "Ctrl+D".to_string(),
             fallback_shortcut: "Ctrl+S".to_string(),
-            shortcuts_migrated: false,
+            shortcuts_migrated: true,
+            shortcuts_explicit: false,
             ..Default::default()
         };
         let mut warnings = Vec::new();
@@ -280,9 +284,11 @@ mod tests {
         assert!(settings.shortcuts_migrated);
         assert!(warnings.iter().any(|w| w.code == "shortcuts-reset"));
 
-        // A deliberate choice made afterwards is kept as-is.
+        // A deliberate choice saved afterwards (save_settings marks it
+        // explicit) is kept as-is.
         settings.shortcut = "Ctrl+D".to_string();
         settings.fallback_shortcut = "Ctrl+S".to_string();
+        settings.shortcuts_explicit = true;
         let mut warnings = Vec::new();
         normalize(&mut settings, &mut warnings);
         assert_eq!(settings.shortcut, "Ctrl+D");
