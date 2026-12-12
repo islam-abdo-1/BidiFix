@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-12
+
+### Fixed
+
+- Unicode normalization is now selective: compatibility decomposition (NFKC) applies only to Arabic presentation forms, and the rest of the text gets NFC. Mathematical superscripts/subscripts are no longer flattened (², ³, ₀, ₁, ᵢ, ∫₀¹ keep their code points), which previously changed meaning (b² became a variable named b2, ∫₀¹ became an integral from 01).
+- Bracket isolation now tie-breaks fully mixed bracket contents by their first strong character instead of skipping them, so segments like `(hello مرحبا)` in an Arabic paragraph are wrapped as a left-to-right unit.
+
 ## [0.1.8] - 2026-12-12
 
 ### Fixed
