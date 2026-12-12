@@ -46,7 +46,17 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
             out.push_str(line);
             continue;
         }
-        if crate::script::looks_like_code_line(line) {
+        let code_like = crate::script::looks_like_code_line(line);
+        // Prose lines that merely contain an equation (`المعادلة: x = 5`)
+        // are classified code-like solely because of the `=`. Their
+        // brackets and signs still strand and reorder in RTL surfaces, so
+        // isolation may run on them when the line opens with Arabic —
+        // but they never receive a direction mark, and real code lines
+        // (which open with Latin/code) are still skipped entirely.
+        let prose_equation = options.isolate_bracketed_segments
+            && !in_fence
+            && first_strong_is_rtl(line, line_mask);
+        if code_like && !prose_equation {
             out.push_str(line);
             continue;
         }
@@ -63,7 +73,7 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
             (line, line_mask)
         };
 
-        if options.fix_direction {
+        if options.fix_direction && !code_like {
             if let Some(mark) = line_mark(line, line_mask, options) {
                 out.push(mark);
                 marks += 1;
@@ -74,6 +84,20 @@ pub(crate) fn stabilize(input: &str, options: &FixOptions, report: &mut FixRepor
 
     report.add(ChangeKind::DirectionMark, marks);
     out
+}
+
+fn first_strong_is_rtl(line: &str, mask: &[bool]) -> bool {
+    for (index, ch) in line.char_indices() {
+        if mask.get(index).copied().unwrap_or(false) {
+            continue;
+        }
+        match bidi_class(ch) {
+            BidiClass::R | BidiClass::AL => return true,
+            BidiClass::L => return false,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn line_mark(line: &str, mask: &[bool], options: &FixOptions) -> Option<char> {
@@ -328,14 +352,12 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
     }
 
     fn qualifies(slice: &[(usize, char, bool)]) -> bool {
-        if slice.len() < 3 {
-            return false;
-        }
         let is_digit = |ch: char| matches!(bidi_class(ch), BidiClass::EN | BidiClass::AN);
         // Digit groups: maximal consecutive-digit sequences.
         let mut digit_groups = 0usize;
         let mut in_group = false;
         let mut arithmetic_ops = 0usize;
+        let mut has_assignment = false;
         for (idx, (_, ch, _)) in slice.iter().enumerate() {
             let digit = is_digit(*ch);
             if digit && !in_group {
@@ -352,17 +374,35 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
             if matches!(*ch, '+' | '-' | '\u{2212}' | '×' | '÷') || factor_x {
                 arithmetic_ops += 1;
             }
+            if matches!(*ch, '=' | '<' | '>') {
+                has_assignment = true;
+            }
         }
-        // A real multi-number equation tail (`5+234×3`) qualifies; a lone
-        // assignment (`b = -3`, `dx = 1/3`) already displays correctly as a
-        // level run and must stay untouched.
-        if digit_groups >= 2 && arithmetic_ops >= 2 {
+        if digit_groups == 0 {
+            return false;
+        }
+        // Any digit-bearing run with an assignment/comparison (`x = -5`,
+        // `dx = 1/3`, `e^(-x) + 1 = 0`) strands its signs in RTL surfaces.
+        if has_assignment {
             return true;
         }
-        // Or a bracketed segment with real equation content inside
-        // (`(5+3)`): its brackets mirror and drift away from the digits in
-        // an RTL paragraph. A lone bracketed number (`النتيجة (123) صحيحة`)
-        // already displays correctly and stays untouched.
+        // Multi-number arithmetic (`5+234×3`, range `5-10`, `1/2 + 3/4`).
+        if digit_groups >= 2 && arithmetic_ops >= 1 {
+            return true;
+        }
+        // A signed lone number (`-5`): the sign jumps to the wrong side of
+        // the digits in RTL paragraphs when it is not isolated with them.
+        if arithmetic_ops >= 1
+            && digit_groups == 1
+            && matches!(slice.first().map(|(_, ch, _)| *ch), Some('+' | '-' | '\u{2212}'))
+        {
+            return true;
+        }
+        // A bracketed segment with equation content inside (`(5+3)`), or
+        // any bracketed number when the run has further digits outside the
+        // brackets (`(6345) (53)`): brackets mirror and drift away from
+        // the digits in an RTL paragraph. A lone bracketed number
+        // (`النتيجة (123) صحيحة`) already displays correctly and stays put.
         let mut stack: Vec<(char, usize)> = Vec::new();
         for (pos, (_, ch, _)) in slice.iter().enumerate() {
             match ch {
@@ -382,7 +422,10 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
                                 inner_ops += 1;
                             }
                         }
-                        if inner_groups >= 2 || inner_ops >= 1 {
+                        if inner_groups >= 2
+                            || inner_ops >= 1
+                            || (inner_groups >= 1 && digit_groups >= 2)
+                        {
                             return true;
                         }
                     }
@@ -406,7 +449,15 @@ fn isolate_ltr_runs_in_rtl(line: &str, mask: &[bool], marks: &mut usize) -> Stri
             index += 1;
         }
         let (mut lo, mut hi) = (start, index);
-        while lo < hi && !is_edge_char(chars[lo].1) {
+        while lo < hi
+            && !is_edge_char(chars[lo].1)
+            && !(matches!(chars[lo].1, '+' | '-' | '\u{2212}')
+                && lo + 1 < hi
+                && matches!(
+                    bidi_class(chars[lo + 1].1),
+                    BidiClass::EN | BidiClass::AN
+                ))
+        {
             lo += 1;
         }
         while hi > lo && !is_edge_char(chars[hi - 1].1) {

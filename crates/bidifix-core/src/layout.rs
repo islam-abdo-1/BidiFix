@@ -156,6 +156,21 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
                     outcome.conversion = Conversion::CrossScript;
                     continue;
                 }
+                // Short dictionary false friends (`agh` is in the frequency
+                // list, but in an established wrong-layout line it is the
+                // Arabic keys the user pressed, not an English word): at
+                // completion time a 2-3 letter all-Latin token converts by
+                // direct mapping even when it scored like correct English.
+                if direction == Direction::ToArabic {
+                    let letters: Vec<char> = token.chars().collect();
+                    if (2..=3).contains(&letters.len())
+                        && letters.iter().all(|ch| ch.is_ascii_alphabetic())
+                    {
+                        outcome.replacement = map_latin_to_arabic(token);
+                        outcome.conversion = Conversion::CrossScript;
+                        continue;
+                    }
+                }
                 if let Some(candidate) = completion_candidate(token, direction) {
                     outcome.replacement = candidate;
                     outcome.conversion = Conversion::CrossScript;

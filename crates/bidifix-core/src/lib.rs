@@ -364,13 +364,23 @@ mod tests {
             "yᵢ - ŷᵢ و m/s² و a² + b² = c²",
             "x³ + 2x و f'(x) = 3x² + 2",
         ];
-        for options in [
-            FixOptions::default(),
-            FixOptions::layout_only(),
-            FixOptions::mixed_direction_only(),
-        ] {
-            for input in inputs {
-                assert_eq!(run_with(input, &options), input, "changed: {input:?}");
+        // Default options change nothing at all. The desktop presets may
+        // add invisible directional isolates around digit-bearing runs in
+        // RTL-dominant lines, but the visible code points — superscripts
+        // included — must survive exactly.
+        for input in inputs {
+            assert_eq!(
+                run_with(input, &FixOptions::default()),
+                input,
+                "changed: {input:?}"
+            );
+            for preset in [FixOptions::layout_only(), FixOptions::mixed_direction_only()] {
+                let out = run_with(input, &preset);
+                let visible: String = out
+                    .chars()
+                    .filter(|ch| !matches!(ch, '\u{2066}'..='\u{2069}'))
+                    .collect();
+                assert_eq!(visible, input, "visible changed: {input:?} -> {out:?}");
             }
         }
     }
@@ -468,6 +478,47 @@ mod tests {
         assert_eq!(
             run_with("المعادلة: )53( 6345 )3+432+5(", &FixOptions::default()),
             "المعادلة: (53) 6345 (3+432+5)"
+        );
+    }
+
+    #[test]
+    fn signs_and_brackets_in_arabic_lines_are_isolated() {
+        // General rule: any digit-bearing LTR run with signs, brackets or
+        // an assignment inside an RTL-dominant line is isolated as one
+        // unit, so operators and brackets cannot strand or reorder.
+        let options = FixOptions::layout_only();
+        assert_eq!(
+            run_with("المعادلة: (5-3) × 2 = 4", &options),
+            "المعادلة: \u{2066}(5-3) × 2 = 4\u{2069}"
+        );
+        assert_eq!(
+            run_with("القيمة x = -5 و y = 7", &options),
+            "القيمة \u{2066}x = -5\u{2069} و \u{2066}y = 7\u{2069}"
+        );
+        assert_eq!(
+            run_with("المعادلة: (6345) (53)", &options),
+            "المعادلة: \u{2066}(6345) (53)\u{2069}"
+        );
+        assert_eq!(
+            run_with("السعر 5-10 ريال", &options),
+            "السعر \u{2066}5-10\u{2069} ريال"
+        );
+        // Idempotent: isolating the output again changes nothing.
+        let once = run_with("المعادلة: (5-3) × 2 = 4", &options);
+        assert_eq!(run_with(&once, &options), once);
+    }
+
+    #[test]
+    fn short_dictionary_tokens_convert_at_line_completion() {
+        // `agh` is a frequency-list English interjection, but at the head
+        // of an established wrong-layout line it is Arabic keys (شلا), not
+        // English. The whole line converts; nothing Latin is left behind.
+        assert_eq!(
+            run_with(
+                "agh lh hkjd 'gujdi hgwfo [vfdi , hkh luh",
+                &FixOptions::default()
+            ),
+            "شلا ما انتي طلعتيه الصبخ جربيه و انا معا"
         );
     }
 }

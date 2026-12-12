@@ -53,7 +53,12 @@ const cases = [
   ],
   // Guards: correct text does not change.
   ["math preserved", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a.", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a."],
-  ["integral preserved", "التكامل ∫₀¹ x² dx = 1/3 يعني المساحة تحت المنحنى y = x² هي 33.3%.", "التكامل ∫₀¹ x² dx = 1/3 يعني المساحة تحت المنحنى y = x² هي 33.3%."],
+  ["integral assignment isolated", "التكامل ∫₀¹ x² dx = 1/3 يعني المساحة تحت المنحنى y = x² هي 33.3%.", `التكامل ∫₀¹ x² ${LRI}dx = 1/3${PDI} يعني المساحة تحت المنحنى y = x² هي 33.3%.`],
+  ["short dict token at line head", "agh lh hkjd 'gujdi hgwfo [vfdi , hkh luh", "شلا ما انتي طلعتيه الصبخ جربيه و انا معا"],
+  ["bracketed minus equation", "المعادلة: (5-3) × 2 = 4", `المعادلة: ${LRI}(5-3) × 2 = 4${PDI}`],
+  ["negative assignments", "القيمة x = -5 و y = 7", `القيمة ${LRI}x = -5${PDI} و ${LRI}y = 7${PDI}`],
+  ["two bracketed numbers", "المعادلة: (6345) (53)", `المعادلة: ${LRI}(6345) (53)${PDI}`],
+  ["numeric range", "السعر 5-10 ريال", `السعر ${LRI}5-10${PDI} ريال`],
   ["single numbers untouched", "عندي 5 كتب و 12 قلم", "عندي 5 كتب و 12 قلم"],
   ["correct english term kept", "انا بحب Netflix جدا", "انا بحب Netflix جدا"],
   // Previously fixed behaviours.
