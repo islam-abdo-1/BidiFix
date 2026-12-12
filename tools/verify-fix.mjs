@@ -37,7 +37,7 @@ const cases = [
   [
     "reversed brackets around numbers",
     "المعادلة: )53( 6345 )3+432+5(",
-    `المعادلة:${LRI}(53)6345(3+432+5)${PDI}`,
+    `المعادلة: ${LRI}(53) 6345 (3+432+5)${PDI}`,
   ],
   // Guards: correct text does not change.
   ["math preserved", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a.", "ax² + bx + c = 0 لها حلّين هما x = (-b ± √(b² - 4ac)) / 2a."],
