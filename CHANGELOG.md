@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-13
+
+### Fixed
+
+- Layout conversion now uses local character-trigram language models (Arabic and English, trained at runtime on this repo's own lexicons — no network, no API keys): a word that is correct and understandable in its own script (dictionary or plausible spelling, including rare English like zephyr/fjord and unseen Egyptian words) is left alone, and only implausible keyboard gibberish converts, by direct key mapping. Egyptian/MSA lexicon expanded with ~230 additional everyday words and names.
+- Same-script letter reversal no longer flips correct Arabic words whose reverse is a dictionary word (مالك no longer becomes كلام): reversal now requires the source to be implausible under the trigram model, and reversed readings of any token need dictionary support plus a clear margin over the direct reading.
+- Names typed letter-by-letter across layouts convert correctly (ةشمثك → malek via the ك→k reading; the layout reading ك→; remains preferred on ties).
+- The explicit layout shortcut converts even a single incorrect letter (`h` → ا) when no word in the line already reads correctly; filenames and dot-leading tokens (`.lnk`) are protected.
+- Visual-order repair gained per-word orientation candidates, so phrases partially flipped by the layout stage (ملاعلاب مرحبا) still repair to the correct logical order (مرحبا بالعالم).
+
 ## [0.1.12] - 2026-12-13
 
 ### Fixed
