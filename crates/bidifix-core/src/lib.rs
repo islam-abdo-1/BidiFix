@@ -332,8 +332,9 @@ mod tests {
         // token is a dictionary word and hints the line ToLatin, the
         // name token only converts through the name tier.
         assert_eq!(run_with("هسمشة شلايخ", &options), "islam abdo");
-        // Standalone, without a line hint, the same token stays Arabic.
-        assert_eq!(run_with("شلايخ", &options), "شلايخ");
+        // Standalone, the same token is not a correct Arabic word, so the
+        // explicit layout shortcut converts it even without a line hint.
+        assert_eq!(run_with("شلايخ", &options), "abdo");
         // Correct Arabic next to a converted name is protected by the
         // common-word list and never flips.
         assert_eq!(run_with("هسمشة مرحبا", &options), "islam مرحبا");

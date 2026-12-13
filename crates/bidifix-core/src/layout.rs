@@ -182,7 +182,22 @@ fn repair_line(
     // text and asked for layout conversion, so any token that is not a
     // correct, understandable word in its own script converts — even a
     // single letter (`h` → ا). Correct words stay untouched.
-    if explicit_layout && hint.is_none() {
+    // ...but only when no token in the line already reads correctly:
+    // a coherent correct word anywhere (قال in a correct Arabic sentence,
+    // المعادلة next to a variable x) disables this pass for the line.
+    let any_correct_in_line = outcomes.iter().any(|outcome| {
+        let token = &line[outcome.start..outcome.end];
+        let protected = mask
+            .get(outcome.start..outcome.end)
+            .map_or(true, |slice| slice.iter().any(|flag| *flag));
+        if protected {
+            return false;
+        }
+        let info = classify(token);
+        (info.script == Script::Latin && is_correct_english(token))
+            || (info.script == Script::Arabic && is_correct_arabic(token))
+    });
+    if explicit_layout && hint.is_none() && !any_correct_in_line {
         for outcome in &mut outcomes {
             if outcome.conversion != Conversion::None {
                 continue;
@@ -199,6 +214,7 @@ fn repair_line(
             let candidate = match info.script {
                 Script::Latin
                     if info.mapped >= 1
+                        && !token.starts_with('.')
                         && !info.all_upper
                         && !info.has_marks
                         && !has_inner_upper(token)
@@ -246,6 +262,9 @@ fn repair_line(
 /// low-confidence words in the direction's source script qualify; words
 /// that already read correctly in their own script never do.
 fn completion_eligible(token: &str, direction: Direction) -> bool {
+    if token.starts_with('.') {
+        return false;
+    }
     let info = classify(token);
     if info.mapped < 1 || info.all_upper || info.has_marks || has_inner_upper(token) {
         return false;
@@ -424,6 +443,11 @@ struct Candidate {
 fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
     let info = classify(token);
     if info.script == Script::None || info.script == Script::Mixed {
+        return (token.to_string(), Conversion::None);
+    }
+    // Dot-leading tokens are filenames/extensions and identifiers
+    // (`.lnk`, `.cfg`), not prose words: never convert them.
+    if token.starts_with('.') {
         return (token.to_string(), Conversion::None);
     }
     if info.all_upper || info.has_marks || has_inner_upper(token) || info.mapped < 2 {
