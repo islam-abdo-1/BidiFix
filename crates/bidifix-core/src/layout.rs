@@ -355,7 +355,7 @@ fn repair_line(
 /// low-confidence words in the direction's source script qualify; words
 /// that already read correctly in their own script never do.
 fn completion_eligible(token: &str, direction: Direction) -> bool {
-    if token.starts_with('.') {
+    if token.starts_with('.') || is_abbreviation_token(token) {
         return false;
     }
     let info = classify(token);
@@ -524,7 +524,7 @@ fn detect_direction(line: &str, mask: &[bool]) -> Option<Direction> {
                 // Two-key tokens may vote too (`gh` for لا): the aggregate
                 // evidence threshold below, not a per-token letter count,
                 // keeps a lone collision from flipping a line.
-                if info.mapped < 2 || info.all_upper {
+                if info.mapped < 2 || info.all_upper || is_abbreviation_token(token) {
                     continue;
                 }
                 let source = english_score(token);
@@ -600,6 +600,10 @@ fn convert_token(
     // Dot-leading tokens are filenames/extensions and identifiers
     // (`.lnk`, `.cfg`), not prose words: never convert them.
     if token.starts_with('.') {
+        return (token.to_string(), Conversion::None);
+    }
+    // Abbreviations (Mr./Dr./e.g./etc.) are never layout errors.
+    if is_abbreviation_token(token) {
         return (token.to_string(), Conversion::None);
     }
     if info.all_upper || info.has_marks || has_inner_upper(token) || info.mapped < 2 {
@@ -1541,7 +1545,42 @@ fn english_trigram_plausible(token: &str) -> bool {
 /// dictionary score says so or the character model finds its spelling
 /// plausible. Correct tokens are never converted; anything else is
 /// keyboard gibberish and converts by key mapping.
+/// Abbreviation tokens are never layout errors: `Mr.` and `Dr.` in
+/// prose, dotted forms like `e.g.`/`i.e.`, and short lowercase forms
+/// like `etc.`/`vs.` must survive every conversion path. The rule is
+/// by pattern, not by word list: a short alphabetic core ending in a
+/// period, either capitalized (Mr./Mrs./Ms./Dr./Prof./St.) or a
+/// dotted sequence of single-letter parts (e.g./i.e.), or one of the
+/// lowercase short forms that are abbreviations by shape. A trailing
+/// period on a longer lowercase word is sentence punctuation, not an
+/// abbreviation, and stays convertible when it is gibberish.
+fn is_abbreviation_token(token: &str) -> bool {
+    let Some(core) = token.strip_suffix('.') else {
+        return false;
+    };
+    if core.is_empty() || core.len() > 7 {
+        return false;
+    }
+    if core.contains('.') {
+        return core
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_alphabetic()));
+    }
+    if !core.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return false;
+    }
+    let mut chars = core.chars();
+    let first = chars.next().expect("core is non-empty");
+    if first.is_ascii_uppercase() && core.len() <= 5 {
+        return true;
+    }
+    matches!(core.to_ascii_lowercase().as_str(), "etc" | "vs")
+}
+
 fn is_correct_english(token: &str) -> bool {
+    if is_abbreviation_token(token) {
+        return true;
+    }
     if english_score(token) >= SOURCE_KEEP {
         return true;
     }
@@ -2196,6 +2235,29 @@ mod tests {
         // repair. Intentional English must never flip to Arabic.
         assert_eq!(run("leg"), "leg");
         assert_eq!(run("high"), "high");
+    }
+
+    #[test]
+    fn abbreviations_never_convert() {
+        // Pattern rule (capitalized short form, dotted forms, short
+        // lowercase forms), not a per-word list: Mr./Dr. at line end
+        // previously converted to Arabic-key gibberish (زقة).
+        assert_eq!(run("I met Mr. Smith yesterday"), "I met Mr. Smith yesterday");
+        assert_eq!(run("She is Dr. House today"), "She is Dr. House today");
+        assert_eq!(run("use e.g. this one here"), "use e.g. this one here");
+        assert_eq!(run("and so on, etc. we left"), "and so on, etc. we left");
+        let mixed = run("زارنا Mr. Smith امبارح");
+        assert!(mixed.contains("Mr."), "abbreviation must survive mixed lines: {mixed}");
+        // The pattern itself, both ways.
+        assert!(is_abbreviation_token("Mr."));
+        assert!(is_abbreviation_token("Prof."));
+        assert!(is_abbreviation_token("e.g."));
+        assert!(is_abbreviation_token("i.e."));
+        assert!(is_abbreviation_token("etc."));
+        assert!(is_abbreviation_token("vs."));
+        assert!(!is_abbreviation_token("hello."));
+        assert!(!is_abbreviation_token("lvpfh."));
+        assert!(!is_abbreviation_token("Mr"));
     }
 
     #[test]

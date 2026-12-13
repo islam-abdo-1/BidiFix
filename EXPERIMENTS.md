@@ -288,4 +288,20 @@ permutation invariance of the selected text, and the E10 FP
 sentence ("انا توهت تاني من الحكاية اصلا") stays unchanged
 end-to-end.
 
+## E12 — Abbreviation pattern protection
+
+Rule (pattern, not a word list): a token is an abbreviation when
+it ends in `.` and its core is short alphabetic — capitalized
+(<=5 letters: Mr./Mrs./Ms./Dr./Prof./St.), a dotted sequence of
+alphabetic parts (e.g./i.e.), or the lowercase short forms
+etc./vs. Applied in is_correct_english, convert_token,
+completion_eligible (which otherwise bypasses via layout-punct),
+and detect_direction voting. Trade-off accepted and documented
+in code: a capitalized <=5-letter gibberish token ending in a
+period is also protected; wrong-layout tokens are overwhelmingly
+lowercase or Arabic-script, so the cost is a missed conversion
+in a rare shape, never a wrong conversion.
+Tests: Mr./Dr./e.g./etc. survive end-to-end, mixed-line survival,
+pattern both ways (hello./lvpfh./bare Mr are not abbreviations).
+
 ## New entries append below this line.
