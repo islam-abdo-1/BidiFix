@@ -142,9 +142,19 @@ mod tests {
     use super::FixOptions;
 
     #[test]
-    fn explicit_visual_defaults_to_automatic() {
-        assert!(!FixOptions::default().explicit_visual);
-        assert!(FixOptions::mixed_direction_only().explicit_visual);
+    fn default_options_are_automatic_not_explicit() {
+        let automatic = FixOptions::default();
+        assert!(automatic.fix_layout);
+        assert!(automatic.fix_visual_order);
+        assert!(!automatic.explicit_visual);
+
+        let mixed = FixOptions::mixed_direction_only();
+        assert!(!mixed.fix_layout);
+        assert!(mixed.explicit_visual);
+
         assert!(!FixOptions::layout_only().explicit_visual);
+        // The decision point itself is pinned in visual.rs:
+        // span_tie_auto_fails_safe_without_structural_evidence and
+        // span_tie_explicit_uses_structural_priority.
     }
 }
