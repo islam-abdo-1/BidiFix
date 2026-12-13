@@ -1331,15 +1331,18 @@ fn english_score(text: &str) -> i32 {
     score
 }
 
+/// A conditional character-trigram model: (trigram counts, bigram-context
+/// counts, vocabulary size). Built over this repo's own lexicons at
+/// runtime, so the engine stays fully offline with no bundled binaries.
+type TrigramModel = (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64);
+
 /// Character-trigram model over the lexicon corpus, used only as a
 /// plausibility veto for same-script reversal: a token whose trigrams are
 /// common Arabic (average conditional log-probability above the threshold)
 /// reads like a real word as-is and must never be flipped just because its
 /// reverse happens to be in the dictionary. Genuine visual-order copies
 /// (ابحرم) score as implausible as-is and still flip.
-static ARABIC_TRIGRAM_MODEL: LazyLock<
-    (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64),
-> = LazyLock::new(|| {
+static ARABIC_TRIGRAM_MODEL: LazyLock<TrigramModel> = LazyLock::new(|| {
     let mut tri: HashMap<(char, char, char), u32> = HashMap::new();
     let mut bi: HashMap<(char, char), u32> = HashMap::new();
     let mut vocab: HashSet<char> = HashSet::new();
@@ -1382,9 +1385,7 @@ fn arabic_trigram_plausible(token: &str) -> bool {
 /// (keyboard gibberish like `lvpfh`, `hsghl`) convert. Threshold
 /// calibrated on the corpus: correct words (including rare ones like
 /// zephyr and fjord) average above -4.0/char, gibberish below it.
-static ENGLISH_TRIGRAM_MODEL: LazyLock<
-    (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64),
-> = LazyLock::new(|| {
+static ENGLISH_TRIGRAM_MODEL: LazyLock<TrigramModel> = LazyLock::new(|| {
     let mut tri: HashMap<(char, char, char), u32> = HashMap::new();
     let mut bi: HashMap<(char, char), u32> = HashMap::new();
     let mut vocab: HashSet<char> = HashSet::new();
