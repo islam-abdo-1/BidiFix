@@ -29,6 +29,11 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
     }
 
     let mask = protect::protected_mask(input);
+    // The layout-only preset (main shortcut) is an explicit user request
+    // to convert this selection: tokens that are not correct words in
+    // their own script convert even without a line hint.
+    let explicit_layout =
+        options.fix_layout && !options.fix_visual_order && !options.fix_direction;
     let mut out = String::with_capacity(input.len());
     let mut converted = 0usize;
     let mut same_script_reversed = 0usize;
@@ -56,7 +61,7 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
 
         let line_end = line_start + line.len();
         let line_mask = &mask[line_start..line_end];
-        let (fixed, cross, same) = repair_line(line, line_mask);
+        let (fixed, cross, same) = repair_line(line, line_mask, explicit_layout);
         converted += cross;
         same_script_reversed += same;
         out.push_str(&fixed);
@@ -70,7 +75,11 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
     out
 }
 
-fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
+fn repair_line(
+    line: &str,
+    mask: &[bool],
+    explicit_layout: bool,
+) -> (String, usize, usize) {
     if looks_like_code_line(line) {
         return (line.to_string(), 0, 0);
     }
@@ -169,6 +178,51 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
         }
     }
 
+    // Explicit layout shortcut with no line hint: the user selected this
+    // text and asked for layout conversion, so any token that is not a
+    // correct, understandable word in its own script converts — even a
+    // single letter (`h` → ا). Correct words stay untouched.
+    if explicit_layout && hint.is_none() {
+        for outcome in &mut outcomes {
+            if outcome.conversion != Conversion::None {
+                continue;
+            }
+            let token = &line[outcome.start..outcome.end];
+            if mask
+                .get(outcome.start..outcome.end)
+                .map(|slice| slice.iter().any(|flag| *flag))
+                .unwrap_or(true)
+            {
+                continue;
+            }
+            let info = classify(token);
+            let candidate = match info.script {
+                Script::Latin
+                    if info.mapped >= 1
+                        && !info.all_upper
+                        && !info.has_marks
+                        && !has_inner_upper(token)
+                        && !is_correct_english(token) =>
+                {
+                    best_completion_candidate(token, Direction::ToArabic)
+                }
+                Script::Arabic
+                    if info.mapped >= 2
+                        && !info.has_marks
+                        && !has_inner_upper(token)
+                        && !is_correct_arabic(token) =>
+                {
+                    best_completion_candidate(token, Direction::ToLatin)
+                }
+                _ => None,
+            };
+            if let Some(replacement) = candidate {
+                outcome.replacement = replacement;
+                outcome.conversion = Conversion::CrossScript;
+            }
+        }
+    }
+
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut converted = 0usize;
@@ -193,55 +247,62 @@ fn repair_line(line: &str, mask: &[bool]) -> (String, usize, usize) {
 /// that already read correctly in their own script never do.
 fn completion_eligible(token: &str, direction: Direction) -> bool {
     let info = classify(token);
-    if info.mapped < 2 || info.all_upper || info.has_marks || has_inner_upper(token) {
+    if info.mapped < 1 || info.all_upper || info.has_marks || has_inner_upper(token) {
         return false;
     }
     match direction {
+        Direction::ToArabic => info.script == Script::Latin && !is_correct_english(token),
+        Direction::ToLatin => info.script == Script::Arabic && !is_correct_arabic(token),
+    }
+}
+
+/// Best converted reading for a token in `direction`, chosen between the
+/// direct keyboard mapping, its reverse (visual-order copies), and — for
+/// Arabic→Latin — the letter-name readings from `arabic_to_latin_variants`.
+/// Conversion always happens here; callers decide eligibility (correct
+/// words in their own script are never sent here by the hint path, and
+/// the explicit-shortcut path checks correctness itself).
+fn best_completion_candidate(token: &str, direction: Direction) -> Option<String> {
+    match direction {
         Direction::ToArabic => {
-            info.script == Script::Latin && english_score(token) < SOURCE_KEEP
+            let direct = map_latin_to_arabic(token);
+            let reversed = map_latin_to_arabic(&reverse_graphemes(token));
+            let best = if arabic_score(&reversed) > arabic_score(&direct) {
+                reversed
+            } else {
+                direct
+            };
+            (best != token).then_some(best)
         }
         Direction::ToLatin => {
-            info.script == Script::Arabic && arabic_score(token) < SOURCE_KEEP
+            let direct = map_arabic_to_latin_single_pass(token);
+            let mut best: Option<(String, i32)> = None;
+            for source in [token.to_string(), reverse_graphemes(token)] {
+                for (variant, penalized) in arabic_to_latin_variants(&source) {
+                    if !is_valid_latin_candidate(&variant) {
+                        continue;
+                    }
+                    let score = english_score(&variant)
+                        - if penalized { GH_VARIANT_PENALTY } else { 0 };
+                    if best.as_ref().map_or(true, |(_, s)| score > *s) {
+                        best = Some((variant, score));
+                    }
+                }
+            }
+            match best {
+                Some((variant, _)) if variant != token => Some(variant),
+                _ if direct != token && is_valid_latin_candidate(&direct) => Some(direct),
+                _ => None,
+            }
         }
     }
 }
 
-/// The completion candidate for a token, when its converted reading is not
-/// wildly implausible next to the source reading. The source must not
-/// already read confidently in its own script.
 fn completion_candidate(token: &str, direction: Direction) -> Option<String> {
     if !completion_eligible(token, direction) {
         return None;
     }
-    match direction {
-        Direction::ToArabic => {
-            let source = english_score(token);
-            if source >= SOURCE_CONFIDENT {
-                return None;
-            }
-            let (candidate, score) = best_latin_to_arabic(token);
-            if candidate != token && score >= source - COMPLETION_SLACK {
-                Some(candidate)
-            } else {
-                None
-            }
-        }
-        Direction::ToLatin => {
-            let source = arabic_score(token);
-            if source >= SOURCE_CONFIDENT {
-                return None;
-            }
-            let (candidate, score) = best_arabic_to_latin(token);
-            if candidate != token
-                && is_valid_latin_candidate(&candidate)
-                && score >= source - COMPLETION_SLACK
-            {
-                Some(candidate)
-            } else {
-                None
-            }
-        }
-    }
+    best_completion_candidate(token, direction)
 }
 
 
@@ -734,12 +795,6 @@ const GH_VARIANT_PENALTY: i32 = 5;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
-/// Line completion: a remaining token's converted reading may trail its
-/// source reading by at most this much score (short Arabic words score
-/// low even when they are right). No token-count or majority condition
-/// gates completion; the line hint's aggregate evidence decides.
-const COMPLETION_SLACK: i32 = 30;
-
 /// Short words whose Arabic-layout form is not a common Arabic word, so they
 /// can be repaired even when they appear on their own.
 const SAFE_SHORT_EN: &[&str] = &[
@@ -1245,7 +1300,73 @@ fn arabic_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -3.3
+    sum / chars.len() as f64 > -3.06
+}
+
+/// English character-trigram model over the frequency dictionary plus the
+/// curated core vocabulary (two independent sources in this repo), used
+/// with the dictionary score as the "correct English word" test: a token
+/// in the dictionary OR with plausible English trigrams is a correct,
+/// understandable word and is left alone; only implausible tokens
+/// (keyboard gibberish like `lvpfh`, `hsghl`) convert. Threshold
+/// calibrated on the corpus: correct words average above -3.5/char,
+/// gibberish below it.
+static ENGLISH_TRIGRAM_MODEL: LazyLock<
+    (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64),
+> = LazyLock::new(|| {
+    let mut tri: HashMap<(char, char, char), u32> = HashMap::new();
+    let mut bi: HashMap<(char, char), u32> = HashMap::new();
+    let mut vocab: HashSet<char> = HashSet::new();
+    for word in EN_WORDS.iter().chain(EN_CURATED.iter()) {
+        let chars: Vec<char> = word
+            .chars()
+            .filter(|ch| ch.is_ascii_alphabetic() || *ch == '\'')
+            .collect();
+        if chars.is_empty() {
+            continue;
+        }
+        vocab.extend(chars.iter().copied());
+        let mut padded = vec!['^', '^'];
+        padded.extend(chars);
+        for window in padded.windows(3) {
+            *tri.entry((window[0], window[1], window[2])).or_insert(0) += 1;
+            *bi.entry((window[0], window[1])).or_insert(0) += 1;
+        }
+    }
+    (tri, bi, vocab.len().max(1) as f64)
+});
+
+fn english_trigram_plausible(token: &str) -> bool {
+    let chars: Vec<char> = token
+        .chars()
+        .map(|ch| ch.to_ascii_lowercase())
+        .filter(|ch| ch.is_ascii_alphabetic() || *ch == '\'')
+        .collect();
+    if chars.len() < 3 {
+        return false;
+    }
+    let (tri, bi, vocab) = &*ENGLISH_TRIGRAM_MODEL;
+    let mut padded = vec!['^', '^'];
+    padded.extend(chars.iter().copied());
+    let mut sum = 0.0f64;
+    for window in padded.windows(3) {
+        let count = tri.get(&(window[0], window[1], window[2])).copied().unwrap_or(0) as f64;
+        let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
+        sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
+    }
+    sum / chars.len() as f64 > -3.5
+}
+
+/// A token is "correct and understandable" in its own script when the
+/// dictionary score says so or the character model finds its spelling
+/// plausible. Correct tokens are never converted; anything else is
+/// keyboard gibberish and converts by key mapping.
+fn is_correct_english(token: &str) -> bool {
+    english_score(token) >= SOURCE_KEEP || english_trigram_plausible(token)
+}
+
+fn is_correct_arabic(token: &str) -> bool {
+    arabic_score(token) >= SOURCE_KEEP || arabic_trigram_plausible(token)
 }
 
 fn arabic_score(text: &str) -> i32 {

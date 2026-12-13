@@ -205,14 +205,43 @@ fn corrected_span(span: &str) -> Option<String> {
     let full_reverse = reverse_graphemes(span);
     let word_reverse = words.iter().rev().copied().collect::<Vec<_>>().join(" ");
 
+    // Per-word orientation: the layout stage may already have flipped
+    // some tokens (ابحرم→مرحبا), leaving a span whose remaining words are
+    // still letter-reversed. Flip each word's letters only when the
+    // flipped form is a common word and the current form is not, then
+    // try both word orders. The gates below are unchanged, so correct
+    // spans (whose words are common as-is) keep their orientation.
+    let oriented: Vec<String> = words
+        .iter()
+        .map(|word| {
+            let reversed = reverse_graphemes(word);
+            if COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed))
+                && !COMMON_ARABIC_WORDS.contains(&fold_arabic(word))
+            {
+                reversed
+            } else {
+                (*word).to_string()
+            }
+        })
+        .collect();
+    let per_word = oriented.join(" ");
+    let per_word_rev = oriented.iter().rev().cloned().collect::<Vec<_>>().join(" ");
+
     let full_score = score_sequence(full_reverse.split_whitespace());
     let word_score = score_sequence(word_reverse.split_whitespace());
+    let per_word_score = score_sequence(per_word.split_whitespace());
+    let per_word_rev_score = score_sequence(per_word_rev.split_whitespace());
 
-    let (candidate, candidate_score) = if full_score >= word_score {
-        (&full_reverse, full_score)
-    } else {
-        (&word_reverse, word_score)
-    };
+    let candidates = [
+        (&full_reverse, full_score),
+        (&word_reverse, word_score),
+        (&per_word, per_word_score),
+        (&per_word_rev, per_word_rev_score),
+    ];
+    let (candidate, candidate_score) = candidates
+        .into_iter()
+        .max_by_key(|(_, score)| *score)
+        .unwrap_or((&full_reverse, full_score));
 
     // Require real evidence, not a single coincidental dictionary word. A
     // correct span such as "وبعدين احسب ال" reversed starts with "لا", which

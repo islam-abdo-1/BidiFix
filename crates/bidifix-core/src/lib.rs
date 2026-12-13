@@ -538,7 +538,7 @@ mod tests {
         // مالك is a correct Arabic word; its reverse كلام is in the
         // dictionary while مالك itself is not, which used to flip it.
         // Pure same-script reversal is not judged per token anymore.
-        for input in ["مالك", "اسلام ثم مالك", "كتاب جديد على الطاولة"] {
+        for input in ["مالك", "اسلام ثم مالك", "islam ثم malek", "كتاب جديد على الطاولة"] {
             assert_eq!(run_with(input, &FixOptions::default()), input, "changed: {input:?}");
         }
     }
@@ -551,6 +551,15 @@ mod tests {
             run_with("هسمشة ةشمثك", &FixOptions::default()),
             "islam malek"
         );
+    }
+
+    #[test]
+    fn explicit_layout_shortcut_converts_single_letter() {
+        // The layout shortcut is an explicit request: a lone `h` is not a
+        // correct English word, so it converts to the Arabic letter on
+        // its key (ا). A correct English word still stays untouched.
+        assert_eq!(run_with("h", &FixOptions::layout_only()), "ا");
+        assert_eq!(run_with("hello", &FixOptions::layout_only()), "hello");
     }
 
     #[test]
