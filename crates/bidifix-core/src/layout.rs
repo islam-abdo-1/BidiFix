@@ -1511,11 +1511,24 @@ fn english_trigram_plausible(token: &str) -> bool {
 /// plausible. Correct tokens are never converted; anything else is
 /// keyboard gibberish and converts by key mapping.
 fn is_correct_english(token: &str) -> bool {
-    english_score(token) >= SOURCE_KEEP || english_trigram_plausible(token)
+    if english_score(token) >= SOURCE_KEEP {
+        return true;
+    }
+    // Trigram averages over <=3 letters are noise (two windows): short
+    // tokens are correct only via the dictionary (the, ace, urn via
+    // score), never via the character model alone.
+    let letters = token.chars().filter(|ch| ch.is_ascii_alphabetic()).count();
+    letters > 3 && english_trigram_plausible(token)
 }
 
 fn is_correct_arabic(token: &str) -> bool {
-    arabic_score(token) >= SOURCE_KEEP || arabic_trigram_plausible(token)
+    if arabic_score(token) >= SOURCE_KEEP {
+        return true;
+    }
+    // Same short-token rule: dictionary only (في/من/ما are listed);
+    // a plausible-looking trigram average on 2-3 letters (اثق for "her")
+    // must not protect keyboard gibberish from conversion.
+    fold_arabic(token).chars().count() > 3 && arabic_trigram_plausible(token)
 }
 
 pub(crate) fn arabic_score(text: &str) -> i32 {

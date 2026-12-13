@@ -816,7 +816,15 @@ pub(crate) static COMMON_ARABIC_PHRASES: LazyLock<HashSet<String>> = LazyLock::n
         "وانا اليه",
         "اليه راجعون",
     ];
-    PHRASES.iter().map(|phrase| fold_arabic(phrase)).collect()
+    PHRASES
+        .iter()
+        .map(|phrase| fold_arabic(phrase))
+        .chain(
+            include_str!("../data/arabic_phrases.txt")
+                .lines()
+                .map(|phrase| fold_arabic(phrase.trim())),
+        )
+        .collect()
 });
 
 /// Fold Arabic orthographic variants to one canonical form.
