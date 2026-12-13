@@ -420,4 +420,24 @@ the full reverse fails structurally (layout-poisoned spans).
 Guarded by a pure-function test plus the three direct
 corrected_span tests.
 
+## E17 — Step-1 re-measure (tokenizer + structural precedence)
+
+Fixed-generator cases, automatic mode, Wilson 95%:
+visual-order 194/200 = 97.0% [93.6, 98.6] (was 190/200 on the
+same cases before the precedence fix; the three direct
+corrected_span spans now pass). REV unchanged vs the clean
+baseline: ar->lat full 164/200, partial 94/200; lat->ar full
+83/200, partial 34/62 — backslash cohesion alone changed no
+case outcomes (genuine backslash tokens are absent from these
+pools; the gains were the generator fix in E15).
+FP combined changed 4/1758 = 0.23%, changed-rate Wilson upper
+0.58% — under the 0.6% stop line by a narrow margin, reported
+as borderline rather than safe.
+
+Structural-precedence bound: an first version (unbounded)
+broke per-token letter-reversal spans (ابحرم ملاعلاب ->
+بالعالم مرحبا wrongly), caught by the legitimate-reversal
+test in CI. Bounded to within one dictionary word (10 points)
+of the best score; both shapes pass now.
+
 ## New entries append below this line.
