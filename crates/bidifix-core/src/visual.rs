@@ -357,7 +357,7 @@ mod tests {
                         || (crate::layout::arabic_trigram_plausible(&reversed)
                             && !crate::layout::arabic_trigram_plausible(word));
                     format!(
-                        "{word}->rev={reversed},rc={rev_common},oc={orig_common},use={use_reversed}",
+                        "{word}->rev={reversed},rc={rev_common},oc={orig_common},use={use_reversed},out={}",
                         if use_reversed { &reversed } else { word }
                     )
                 })
