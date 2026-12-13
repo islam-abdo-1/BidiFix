@@ -470,25 +470,16 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 }
             }
 
-            // Same-script reversal needs at least four mapped characters:
-            // three-letter Arabic roots collide densely with other real
-            // words (انه/هنا), and definite-article words starting with
-            // ال are never reversed letter-by-letter here.
-            if info.mapped >= 4
-                && source_score < SOURCE_KEEP - 10
-                && !fold_arabic(token).starts_with("ال")
-            {
-                push_candidate(
-                    &mut candidates,
-                    token,
-                    reverse_graphemes(token),
-                    Direction::ToArabic,
-                    true,
-                    info.mapped,
-                    hint,
-                    false,
-                );
-            }
+            // No same-script reversal candidate here. Pure letter-reversed
+            // Arabic is handled by the visual-order stage, which scores
+            // whole spans in context. Per-token reversal in this stage
+            // flips correct words whenever the reversed form happens to
+            // be in the dictionary and the word itself is not (مالك →
+            // كلام), while missing genuine reversals whose source happens
+            // to score higher (مالس). Dictionary asymmetry is not
+            // evidence of reversal. Compound cases (reversed AND wrong
+            // layout) are still covered by the reversed cross-script
+            // candidates above.
         }
         Script::Mixed | Script::None => {}
     }
@@ -1016,6 +1007,42 @@ fn arabic_to_latin_variants(text: &str) -> Vec<(String, bool)> {
                 }
                 _ => {}
             }
+        }
+
+        // Transliteration reading for letters whose layout key is
+        // punctuation: ك sits on `;`, ط on `'`, ج/د on `[`/`]`, و on `,`.
+        // Names typed letter-by-letter across layouts (ةشمثك for "malek")
+        // need the alphabetic reading (ك→k, ط→t, ج→j, د→d, و→w…); the
+        // layout reading stays as the unpenalized variant and the
+        // transliteration carries the penalty flag so layout wins ties.
+        let translit = match chars[index] {
+            'ك' => 'k',
+            'ط' => 't',
+            'ج' => 'j',
+            'د' => 'd',
+            'ذ' => 'z',
+            'ظ' => 'z',
+            'ز' => 'z',
+            'و' => 'w',
+            _ => '\0',
+        };
+        if translit != '\0' {
+            let layout = latin_for_arabic(chars[index]).unwrap_or(chars[index]);
+            let mut expanded = Vec::with_capacity(variants.len() * 2);
+            for (variant, penalized) in variants {
+                let mut with_layout = variant.clone();
+                with_layout.push(layout);
+                expanded.push((with_layout, penalized));
+                let mut with_translit = variant;
+                with_translit.push(translit);
+                expanded.push((with_translit, true));
+            }
+            variants = expanded;
+            if variants.len() > 64 {
+                variants.truncate(64);
+            }
+            index += 1;
+            continue;
         }
 
         match latin_for_arabic(chars[index]) {

@@ -531,6 +531,26 @@ mod tests {
     }
 
     #[test]
+    fn correct_arabic_names_are_not_reversed() {
+        // مالك is a correct Arabic word; its reverse كلام is in the
+        // dictionary while مالك itself is not, which used to flip it.
+        // Pure same-script reversal is not judged per token anymore.
+        for input in ["مالك", "اسلام ثم مالك", "كتاب جديد على الطاولة"] {
+            assert_eq!(run_with(input, &FixOptions::default()), input, "changed: {input:?}");
+        }
+    }
+
+    #[test]
+    fn names_with_transliterated_ka_convert() {
+        // ةشمثك is "malek" typed letter-by-letter on an Arabic layout:
+        // ك must be allowed to read as `k`, not only as the `;` key.
+        assert_eq!(
+            run_with("هسمشة ةشمثك", &FixOptions::default()),
+            "islam malek"
+        );
+    }
+
+    #[test]
     fn short_dictionary_tokens_convert_at_line_completion() {
         // `agh` is a frequency-list English interjection, but at the head
         // of an established wrong-layout line it is Arabic keys (شلا), not
