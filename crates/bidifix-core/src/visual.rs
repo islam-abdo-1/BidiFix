@@ -353,7 +353,8 @@ const TIE_EPSILON: i32 = 4;
 /// measured over every word's Arabic-score, not one bigram.
 ///
 /// Structural precedence: an eligible full grapheme reverse whose
-/// whole-span Arabic-score gain holds wins outright in both modes.
+/// whole-span Arabic-score gain holds wins in both modes when it is
+/// within one dictionary word (10 points) of the best score.
 /// It is the exact inverse of visual-order copying, while per-word
 /// candidates are composites that can outscore it by keeping
 /// reversed-letter tokens that happen to be dictionary words in
@@ -403,14 +404,14 @@ fn select_span_candidate(
     // reverse with whole-span Arabic-score evidence beats per-word
     // composites even when they score one dictionary word higher by
     // keeping both-readings-are-words tokens unflipped.
+    let best_score = candidates[best].score;
     if structural_ok {
         if let Some(i) = candidates.iter().position(|c| {
-            c.kind == SpanKind::FullReverse && eligible(c)
+            c.kind == SpanKind::FullReverse && eligible(c) && c.score + 10 >= best_score
         }) {
             return Some(i);
         }
     }
-    let best_score = candidates[best].score;
     // Distinct texts tied at the top (within epsilon).
     let tied: Vec<usize> = candidates
         .iter()
@@ -558,6 +559,27 @@ mod tests {
         // Without structural evidence the higher score stands.
         assert_eq!(
             select_span_candidate(50, 50, 16, &candidates, false, false),
+            Some(1)
+        );
+        // Far behind on score (per-token letter reversal, order
+        // already logical): the exact-inverse prior is worth at
+        // most one dictionary word, so the higher score wins.
+        let far_behind = [
+            SpanCandidate {
+                kind: SpanKind::FullReverse,
+                text: "أ",
+                score: 20,
+                dict_score: 20,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWord,
+                text: "ب",
+                score: 45,
+                dict_score: 20,
+            },
+        ];
+        assert_eq!(
+            select_span_candidate(0, 0, 2, &far_behind, true, false),
             Some(1)
         );
     }
