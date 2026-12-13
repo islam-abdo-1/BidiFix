@@ -555,6 +555,23 @@ mod tests {
     }
 
     #[test]
+    fn rare_correct_english_stays_in_hinted_lines() {
+        // Rare but real English words must not flip just because the line
+        // hint points ToArabic: their Arabic keyboard readings are
+        // implausible, and plausible spellings keep dict_only protection.
+        assert_eq!(
+            run_with("lvpfh rhythm", &FixOptions::default()),
+            "مرحبا rhythm"
+        );
+        assert_eq!(
+            run_with("lvpfh zephyr", &FixOptions::default()),
+            "مرحبا zephyr"
+        );
+        // Direct reading wins over a reversed one without lexicon support.
+        assert_eq!(run_with("hv,p", &FixOptions::layout_only()), "اروح");
+    }
+
+    #[test]
     fn explicit_layout_shortcut_converts_single_letter() {
         // The layout shortcut is an explicit request: a lone `h` is not a
         // correct English word, so it converts to the Arabic letter on

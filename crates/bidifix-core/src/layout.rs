@@ -165,6 +165,11 @@ fn repair_line(
                         && !has_inner_upper(token)
                         && english_score(token) >= SOURCE_KEEP
                         && dict_only
+                        // A frequency-list word whose spelling is still
+                        // strongly plausible English (`rhythm`) is a real
+                        // word, not a false friend: only truly implausible
+                        // spellings (`agh`) lose the bypass protection.
+                        && !matches!(english_trigram_avg(token), Some(avg) if avg > -3.2)
                     {
                         outcome.replacement = map_latin_to_arabic(token);
                         outcome.conversion = Conversion::CrossScript;
@@ -285,32 +290,71 @@ fn best_completion_candidate(token: &str, direction: Direction) -> Option<String
     match direction {
         Direction::ToArabic => {
             let direct = map_latin_to_arabic(token);
+            let direct_score = arabic_score(&direct);
             let reversed = map_latin_to_arabic(&reverse_graphemes(token));
-            let best = if arabic_score(&reversed) > arabic_score(&direct) {
-                reversed
-            } else {
-                direct
-            };
-            (best != token).then_some(best)
+            let reversed_score = arabic_score(&reversed);
+            // The reversed reading wins only with dictionary support and a
+            // clear margin: bigram luck must not override the keys the
+            // user actually pressed (اروح was beating حورا otherwise).
+            let (best, best_score) =
+                if COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed))
+                    && reversed_score > direct_score + 20
+                {
+                    (reversed, reversed_score)
+                } else {
+                    (direct, direct_score)
+                };
+            // Floor: a candidate that is not even plausible Arabic (rare
+            // correct English like `zephyr` maps to keyboard nonsense)
+            // must not replace the token.
+            (best != token && best_score >= 0).then_some(best)
         }
         Direction::ToLatin => {
             let direct = map_arabic_to_latin_single_pass(token);
-            let mut best: Option<(String, i32)> = None;
-            for source in [token.to_string(), reverse_graphemes(token)] {
-                for (variant, penalized) in arabic_to_latin_variants(&source) {
-                    if !is_valid_latin_candidate(&variant) {
-                        continue;
-                    }
-                    let score = english_score(&variant)
-                        - if penalized { GH_VARIANT_PENALTY } else { 0 };
-                    if best.as_ref().map_or(true, |(_, s)| score > *s) {
-                        best = Some((variant, score));
-                    }
+            let score_of = |variant: &str, penalized: bool| {
+                english_score(variant) - if penalized { GH_VARIANT_PENALTY } else { 0 }
+            };
+            let mut best_direct: Option<(String, i32)> = None;
+            for (variant, penalized) in arabic_to_latin_variants(token) {
+                if !is_valid_latin_candidate(&variant) {
+                    continue;
+                }
+                let score = score_of(&variant, penalized);
+                if best_direct.as_ref().map_or(true, |(_, s)| score > *s) {
+                    best_direct = Some((variant, score));
                 }
             }
-            match best {
-                Some((variant, _)) if variant != token => Some(variant),
-                _ if direct != token && is_valid_latin_candidate(&direct) => Some(direct),
+            // Reversed-source readings need a dictionary word and a clear
+            // margin over the direct reading (مشابه → ifhal must not win
+            // over the direct map by bigram luck).
+            let mut best_reversed: Option<(String, i32)> = None;
+            for (variant, penalized) in arabic_to_latin_variants(&reverse_graphemes(token)) {
+                if !is_valid_latin_candidate(&variant) || !is_dictionary_word(&variant) {
+                    continue;
+                }
+                let score = score_of(&variant, penalized);
+                if best_reversed.as_ref().map_or(true, |(_, s)| score > *s) {
+                    best_reversed = Some((variant, score));
+                }
+            }
+            let chosen = match (best_direct, best_reversed) {
+                (Some(direct_best), Some(reversed_best)) if reversed_best.1 > direct_best.1 + 20 => {
+                    Some(reversed_best.0)
+                }
+                (Some((variant, _)), _) => Some(variant),
+                (None, Some((variant, _))) => Some(variant),
+                (None, None) => None,
+            };
+            match chosen {
+                Some(variant) if variant != token && english_score(&variant) >= 20 => {
+                    Some(variant)
+                }
+                _ if direct != token
+                    && is_valid_latin_candidate(&direct)
+                    && english_score(&direct) >= 20 =>
+                {
+                    Some(direct)
+                }
                 _ => None,
             }
         }
@@ -1324,7 +1368,7 @@ fn arabic_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -3.06
+    sum / chars.len() as f64 > -2.95
 }
 
 /// English character-trigram model over the frequency dictionary plus the
@@ -1360,14 +1404,14 @@ static ENGLISH_TRIGRAM_MODEL: LazyLock<
     (tri, bi, vocab.len().max(1) as f64)
 });
 
-fn english_trigram_plausible(token: &str) -> bool {
+fn english_trigram_avg(token: &str) -> Option<f64> {
     let chars: Vec<char> = token
         .chars()
         .map(|ch| ch.to_ascii_lowercase())
         .filter(|ch| ch.is_ascii_alphabetic() || *ch == '\'')
         .collect();
     if chars.len() < 3 {
-        return false;
+        return None;
     }
     let (tri, bi, vocab) = &*ENGLISH_TRIGRAM_MODEL;
     let mut padded = vec!['^', '^'];
@@ -1378,7 +1422,11 @@ fn english_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -3.5
+    Some(sum / chars.len() as f64)
+}
+
+fn english_trigram_plausible(token: &str) -> bool {
+    matches!(english_trigram_avg(token), Some(avg) if avg > -3.5)
 }
 
 /// A token is "correct and understandable" in its own script when the
