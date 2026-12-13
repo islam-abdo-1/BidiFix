@@ -561,11 +561,11 @@ mod tests {
         // implausible, and plausible spellings keep dict_only protection.
         assert_eq!(
             run_with("lvpfh rhythm", &FixOptions::default()),
-            "مرحبا rhythm"
+            "\u{200e}مرحبا rhythm"
         );
         assert_eq!(
             run_with("lvpfh zephyr", &FixOptions::default()),
-            "مرحبا zephyr"
+            "\u{200e}مرحبا zephyr"
         );
         // Direct reading wins over a reversed one without lexicon support.
         assert_eq!(run_with("hv,p", &FixOptions::layout_only()), "اروح");

@@ -304,10 +304,13 @@ fn best_completion_candidate(token: &str, direction: Direction) -> Option<String
                 } else {
                     (direct, direct_score)
                 };
-            // Floor: a candidate that is not even plausible Arabic (rare
+            // Floors: a candidate that is not even plausible Arabic (rare
             // correct English like `zephyr` maps to keyboard nonsense)
-            // must not replace the token.
-            (best != token && best_score >= 0).then_some(best)
+            // must not replace the token — relative to the source score,
+            // with a small absolute allowance for short real words whose
+            // dictionary score is low (رحمه).
+            (best != token && best_score >= english_score(token) - 30 && best_score >= -15)
+                .then_some(best)
         }
         Direction::ToLatin => {
             let direct = map_arabic_to_latin_single_pass(token);
