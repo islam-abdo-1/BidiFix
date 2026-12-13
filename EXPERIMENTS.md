@@ -366,4 +366,21 @@ fragment-biased. Wrong-layout recall is essentially unchanged
 and remains the dominant weakness (E11 buckets: layout-punct
 tokens, short tokens, nothing-converted partials).
 
+## E15 — Generator map artifact found in ar->lat REV failures
+
+44 of 67 ar->lat full failures in E10/E14 contained a backslash
+in the INPUT gibberish. Cause: the regex in
+test_v3/generate_test_v3.py misparsed the escaped quote key in
+layout.rs (`'\''`), mapping ط to a backslash instead of `'`.
+The engine was never wrong on those tokens; the cases were.
+Fixed parse (handles `\'`, asserts both directions, asserts no
+bogus backslash key). Layout source for the tables: the engine's
+own arabic_for_latin/latin_for_arabic, matching Unicode CLDR
+keyboards/windows/ar-t-k0-windows.xml (Arabic 101, release-43):
+punctuation keys ` [ ] ; ' , . / produce ذ ج د ك ط و ز ظ, and
+the backslash-position keys produce a backslash itself — so no
+letter mapping for backslash is invented. All REV numbers from
+E10/E14 for ar->lat are therefore contaminated in that subset
+and are re-measured on regenerated cases in the next steps.
+
 ## New entries append below this line.

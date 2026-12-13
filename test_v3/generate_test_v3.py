@@ -39,19 +39,27 @@ HAMZA_A = set("أإآٱ")
 
 # ---- keyboard maps parsed from the engine (layout.rs) ----
 def parse_maps():
+    # Source of truth: the engine's own tables in layout.rs
+    # (arabic_for_latin / latin_for_arabic), which encode the Windows
+    # Arabic (101) layout also published as Unicode CLDR
+    # keyboards/windows/ar-t-k0-windows.xml (release-43): punctuation
+    # keys ` [ ] ; ' , . / produce ذ ج د ك ط و ز ظ there, while the
+    # backslash-position keys produce a backslash. The regexes must
+    # handle the escaped quote key ('\'') literally; a naive '(.)'
+    # parse captures the backslash and corrupts ط generation.
     src = (REPO / "crates/bidifix-core/src/layout.rs").read_text(encoding="utf-8")
     lat2ar = {}
     m = re.search(r"fn arabic_for_latin.*?\{.*?\n    \}\n\}", src, re.S)
     body = m.group(0)
-    for k, v in re.findall(r"'(.?)' => \"(.*?)\"", body):
-        lat2ar[k] = v
+    for k, v in re.findall(r"'(\\'|[^'])'\s*=>\s*\"(.*?)\"", body):
+        lat2ar["'" if k == "\\'" else k] = v
     ar2lat = {}
     m2 = re.search(r"fn latin_for_arabic.*?\{.*?\n    \}\n\}", src, re.S)
-    for a, l in re.findall(r"'(.)' => '(.)'", m2.group(0)):
-        ar2lat[a] = l
-    # escaped quote key
-    if "'" not in lat2ar:
-        lat2ar["'"] = "ط"
+    for a, l in re.findall(r"'(.)'\s*=>\s*'(\\'|[^'])'", m2.group(0)):
+        ar2lat[a] = "'" if l == "\\'" else l
+    assert lat2ar.get("'") == "ط", f"apostrophe key parse wrong: {lat2ar.get(chr(39))!r}"
+    assert ar2lat.get("ط") == "'", f"ta key parse wrong: {ar2lat.get('ط')!r}"
+    assert "\\" not in lat2ar and "\\" not in ar2lat.values(), "bogus backslash key parsed"
     return lat2ar, ar2lat
 
 LAT2AR_MAP, AR2LAT_MAP = parse_maps()
