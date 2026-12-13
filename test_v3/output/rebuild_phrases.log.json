@@ -1,0 +1,23 @@
+{
+ "script": "rebuild_phrases.py",
+ "train_lines": 9507,
+ "val_lines": 1056,
+ "test_lines": 1173,
+ "distinct_train_bigrams": 122633,
+ "counts_by_threshold": {
+  "20": 179,
+  "15": 298,
+  "12": 440,
+  "10": 595,
+  "8": 835,
+  "5": 1849
+ },
+ "chosen_threshold": 20,
+ "phrases_written": 179,
+ "input_file": "C:\\Users\\islam\\dev\\BidiFix\\crates\\bidifix-core\\data\\arabic_phrases.txt",
+ "input_sha256": "fd5233c8d5d1d3b8123648f36285b1082ad03473b450d654228ba89fea769ec4",
+ "input_lines": 245,
+ "output_file": "C:\\Users\\islam\\dev\\BidiFix\\test_v3\\output\\arabic_phrases.txt",
+ "output_sha256": "4f05380ec245a32eb4d45fa065d10cba16f20a28ccd59bb5488da7ac53765e38",
+ "all_phrases_from_train": true
+}

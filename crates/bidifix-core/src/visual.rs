@@ -331,4 +331,35 @@ mod tests {
         assert_eq!(run("ملاعلاب ابحرم"), "مرحبا بالعالم");
         assert_eq!(run("العالم مرحبا"), "مرحبا العالم");
     }
+
+    #[test]
+    fn debug_rev1_internals() {
+        // TEMPORARY diagnostic (removed once the cause is known):
+        // dump span candidates for the battery-v2 visual case.
+        let span = "يد ةركفلل ريبك ناسحتسا هدنع";
+        let words: Vec<&str> = span.split_whitespace().collect();
+        let full_reverse = reverse_graphemes(span);
+        let oriented: Vec<String> = words
+            .iter()
+            .map(|word| {
+                let reversed = reverse_graphemes(word);
+                let rev_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed));
+                let orig_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(word));
+                let use_reversed = (rev_common && !orig_common)
+                    || (crate::layout::arabic_trigram_plausible(&reversed)
+                        && !crate::layout::arabic_trigram_plausible(word));
+                format!(
+                    "{word}->rev={reversed},rev_common={rev_common},orig_common={orig_common},use={use_reversed},out={}",
+                    if use_reversed { &reversed } else { word }
+                )
+            })
+            .collect();
+        panic!(
+            "DEBUG full_reverse={full_reverse:?} full_score={} orig_score={} oriented={oriented:?} corrected={corrected:?} fix={:?}",
+            score_sequence(full_reverse.split_whitespace()),
+            score_sequence(words.iter().copied()),
+            corrected_span(span),
+            run(span),
+        );
+    }
 }

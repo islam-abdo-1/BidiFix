@@ -1,0 +1,166 @@
+{
+ "seed": 20261213,
+ "corpora": [
+  {
+   "name": "egyptian_sentences_clean.txt (EDC)",
+   "total_lines": 11736,
+   "exact_unique": 11736,
+   "exact_duplicates": 0,
+   "normalized_unique": 11730,
+   "normalized_duplicates": 6,
+   "near_duplicate_pairs_jaccard_gt_0.9": 31,
+   "near_duplicate_sample": [
+    [
+     705,
+     1188,
+     1.0
+    ],
+    [
+     786,
+     9391,
+     1.0
+    ],
+    [
+     875,
+     1200,
+     1.0
+    ],
+    [
+     885,
+     1228,
+     1.0
+    ],
+    [
+     986,
+     1059,
+     1.0
+    ],
+    [
+     1536,
+     1619,
+     1.0
+    ],
+    [
+     2228,
+     10239,
+     0.929
+    ],
+    [
+     2485,
+     8923,
+     0.956
+    ],
+    [
+     2502,
+     7625,
+     0.912
+    ],
+    [
+     2514,
+     3314,
+     1.0
+    ]
+   ],
+   "noise": {
+    "arabic_tokens": 209206,
+    "lines_lt_3_words": 607,
+    "tokens_repeated_letter_ge3": 323,
+    "lines_with_consecutive_repeated_word": 290,
+    "latin_tokens": 2,
+    "mixed_script_tokens": 1
+   },
+   "noise_examples": {
+    "mixed_script_tokens": [
+     "mشاب"
+    ]
+   },
+   "sha256": "f6cfba02b2d8f44674f99a5f052a6a87dc2709bc1d332449dedda7d0d77e1a26"
+  },
+  {
+   "name": "pride-and-prejudice.txt (Gutenberg #1342)",
+   "total_lines": 5810,
+   "exact_unique": 5807,
+   "exact_duplicates": 3,
+   "normalized_unique": 5807,
+   "normalized_duplicates": 3,
+   "near_duplicate_pairs_jaccard_gt_0.9": 6,
+   "near_duplicate_sample": [
+    [
+     1415,
+     1896,
+     1.0
+    ],
+    [
+     1415,
+     2519,
+     1.0
+    ],
+    [
+     1415,
+     5676,
+     1.0
+    ],
+    [
+     1896,
+     2519,
+     1.0
+    ],
+    [
+     1896,
+     5676,
+     1.0
+    ],
+    [
+     2519,
+     5676,
+     1.0
+    ]
+   ],
+   "noise": {
+    "latin_tokens": 115484,
+    "tokens_repeated_letter_ge3": 38,
+    "lines_with_consecutive_repeated_word": 3,
+    "arabizi_like_tokens": 3
+   },
+   "noise_examples": {
+    "arabizi_like_tokens": [
+     "_15th",
+     "8th,",
+     "26th"
+    ]
+   },
+   "sha256": "81300b79e8a8d65ac530a97578417d06137e3bbc90622a10a65e5036183d2500"
+  }
+ ],
+ "wordlists": [
+  {
+   "file": "crates/bidifix-core/data/arabic.txt",
+   "sha256": "ed66707f3c2eed8c3b27f020a7a6658af99b7e80b75619f98657111235d63a67",
+   "total": 76243,
+   "exact_unique": 76243,
+   "folded_unique": 76243,
+   "folded_duplicates": 0,
+   "short_lt3_folded": 0
+  },
+  {
+   "file": "crates/bidifix-core/data/english.txt",
+   "sha256": "b8911c70af05a7c4d84edd93bbd07951c333483eea15ef4d37a26a3e7a71356e",
+   "total": 22034,
+   "exact_unique": 22034,
+   "folded_unique": 22034,
+   "folded_duplicates": 0,
+   "short_lt3_folded": 68
+  },
+  {
+   "file": "crates/bidifix-core/data/arabic_phrases.txt",
+   "sha256": "fd5233c8d5d1d3b8123648f36285b1082ad03473b450d654228ba89fea769ec4",
+   "total": 245,
+   "exact_unique": 245,
+   "folded_unique": 245,
+   "folded_duplicates": 0,
+   "short_lt3_folded": 0
+  }
+ ],
+ "excluded_candidate_lines": 658,
+ "kept_lines": 11078
+}
