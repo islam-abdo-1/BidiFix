@@ -261,23 +261,28 @@ fn corrected_span(span: &str, explicit: bool) -> Option<String> {
             kind: SpanKind::FullReverse,
             text: &full_reverse,
             score: full_score,
+            dict_score: dict_word_score(full_reverse.split_whitespace()),
         },
         SpanCandidate {
             kind: kind_of(&word_reverse, SpanKind::WordReverse),
             text: &word_reverse,
             score: word_score,
+            dict_score: dict_word_score(word_reverse.split_whitespace()),
         },
         SpanCandidate {
             kind: kind_of(&per_word, SpanKind::PerWord),
             text: &per_word,
             score: per_word_score,
+            dict_score: dict_word_score(per_word.split_whitespace()),
         },
         SpanCandidate {
             kind: kind_of(&per_word_rev, SpanKind::PerWordReverse),
             text: &per_word_rev,
             score: per_word_rev_score,
+            dict_score: dict_word_score(per_word_rev.split_whitespace()),
         },
     ];
+    let original_dict_score = dict_word_score(words.iter().copied());
 
     // Structural evidence for the full reverse: at least two dictionary
     // words in the reversed form AND a large Arabic-score gain over the
@@ -288,8 +293,14 @@ fn corrected_span(span: &str, explicit: bool) -> Option<String> {
     let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
     let structural_ok = rev_arabic >= orig_arabic + 60;
 
-    select_span_candidate(original_score, &candidates, structural_ok, explicit)
-        .map(|idx| candidates[idx].text.to_string())
+    select_span_candidate(
+        original_score,
+        original_dict_score,
+        &candidates,
+        structural_ok,
+        explicit,
+    )
+    .map(|idx| candidates[idx].text.to_string())
 }
 
 /// Which rewrite of a span produced a candidate text.
@@ -305,6 +316,10 @@ struct SpanCandidate<'a> {
     kind: SpanKind,
     text: &'a str,
     score: i32,
+    /// Dictionary-word component of `score` (10 per known word, no
+    /// phrase points). Kept separate so a phrase-only gain cannot
+    /// pass the eligibility gate on its own (see select_span_candidate).
+    dict_score: i32,
 }
 
 /// Tie margin for span candidate scores. Scores are built from 10 points
@@ -317,10 +332,20 @@ const TIE_EPSILON: i32 = 4;
 /// unchanged). Extracted from `corrected_span` so the tie rules are
 /// unit-testable without the rest of the pipeline.
 ///
-/// Eligibility (unchanged gates): a candidate needs score >= 25 and
-/// more than original + 10, except the full grapheme reverse, which may
-/// also qualify structurally (score >= 20 with a large Arabic-score
-/// gain, computed by the caller).
+/// Eligibility: a candidate needs score >= 25, more than original + 10,
+/// AND a strictly higher dictionary-word score than the original.
+/// The dictionary condition is the principled part: a reversal claims
+/// the word ORDER was wrong, so the candidate must make strictly more
+/// words recognizable as dictionary words. Phrase points alone cannot
+/// establish that — with O(n) adjacent pairs in a long span and a
+/// fixed phrase list, one accidental bigram match in the reversed
+/// order is expected by chance, and a single +25 match must not
+/// outweigh a tied dictionary score. Phrase evidence corroborates a
+/// dictionary gain; it does not replace it. The one exception is the
+/// full grapheme reverse, which may also qualify structurally
+/// (score >= 20 with a large whole-span Arabic-score gain, computed
+/// by the caller): there the gain is measured over every word's
+/// Arabic-score, not one bigram.
 ///
 /// Ties (top eligible candidates within `TIE_EPSILON`):
 /// - if the full reverse is among them and its structural evidence
@@ -334,12 +359,15 @@ const TIE_EPSILON: i32 = 4;
 ///   the span is left unchanged.
 fn select_span_candidate(
     original_score: i32,
+    original_dict_score: i32,
     candidates: &[SpanCandidate<'_>],
     structural_ok: bool,
     explicit: bool,
 ) -> Option<usize> {
     let eligible = |c: &SpanCandidate<'_>| {
-        (c.score >= MIN_REVERSE_SCORE && c.score > original_score + 10)
+        (c.score >= MIN_REVERSE_SCORE
+            && c.score > original_score + 10
+            && c.dict_score > original_dict_score)
             || (c.kind == SpanKind::FullReverse && structural_ok && c.score >= 20)
     };
     let mut best: Option<usize> = None;
@@ -404,6 +432,22 @@ fn select_span_candidate(
 /// common word scores 10 and one known two-word phrase scores 45, so 25
 /// demands at least a phrase-level match or several known words.
 const MIN_REVERSE_SCORE: i32 = 25;
+
+/// Dictionary-word component of `score_sequence` (10 per known word,
+/// no phrase points), used by the phrase-only-gain gate.
+fn dict_word_score<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
+    words
+        .map(fold_arabic)
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            if COMMON_ARABIC_WORDS.contains(word.as_str()) {
+                10
+            } else {
+                0
+            }
+        })
+        .sum()
+}
 
 fn score_sequence<'a>(words: impl Iterator<Item = &'a str>) -> i32 {
     let folded: Vec<String> = words
@@ -471,14 +515,16 @@ mod tests {
                 kind: SpanKind::FullReverse,
                 text: "أ",
                 score: 40,
+                dict_score: 40,
             },
             SpanCandidate {
                 kind: SpanKind::PerWordReverse,
                 text: "ب",
                 score: 40,
+                dict_score: 40,
             },
         ];
-        assert_eq!(select_span_candidate(0, &candidates, false, false), None);
+        assert_eq!(select_span_candidate(0, 0, &candidates, false, false), None);
     }
 
     #[test]
@@ -489,14 +535,19 @@ mod tests {
                 kind: SpanKind::FullReverse,
                 text: "أ",
                 score: 40,
+                dict_score: 40,
             },
             SpanCandidate {
                 kind: SpanKind::PerWordReverse,
                 text: "ب",
                 score: 40,
+                dict_score: 40,
             },
         ];
-        assert_eq!(select_span_candidate(0, &candidates, true, false), Some(0));
+        assert_eq!(
+            select_span_candidate(0, 0, &candidates, true, false),
+            Some(0)
+        );
     }
 
     #[test]
@@ -507,14 +558,19 @@ mod tests {
                 kind: SpanKind::WordReverse,
                 text: "أ",
                 score: 40,
+                dict_score: 40,
             },
             SpanCandidate {
                 kind: SpanKind::PerWordReverse,
                 text: "ب",
                 score: 40,
+                dict_score: 40,
             },
         ];
-        assert_eq!(select_span_candidate(0, &candidates, false, true), Some(1));
+        assert_eq!(
+            select_span_candidate(0, 0, &candidates, false, true),
+            Some(1)
+        );
     }
 
     #[test]
@@ -525,25 +581,130 @@ mod tests {
                 kind: SpanKind::FullReverse,
                 text: "أ",
                 score: 20,
+                dict_score: 20,
             },
             SpanCandidate {
                 kind: SpanKind::PerWordReverse,
                 text: "ب",
                 score: 50,
+                dict_score: 50,
             },
         ];
         // Clear winner by score.
-        assert_eq!(select_span_candidate(0, &candidates, false, false), Some(1));
+        assert_eq!(
+            select_span_candidate(0, 0, &candidates, false, false),
+            Some(1)
+        );
         // Full reverse alone qualifies structurally at score 20.
         let only_full = [SpanCandidate {
             kind: SpanKind::FullReverse,
             text: "أ",
             score: 20,
+            dict_score: 20,
         }];
-        assert_eq!(select_span_candidate(0, &only_full, true, false), Some(0));
-        assert_eq!(select_span_candidate(0, &only_full, false, false), None);
+        assert_eq!(
+            select_span_candidate(0, 0, &only_full, true, false),
+            Some(0)
+        );
+        assert_eq!(select_span_candidate(0, 0, &only_full, false, false), None);
         // Not above original + 10: nothing is eligible.
-        assert_eq!(select_span_candidate(45, &candidates, false, false), None);
+        assert_eq!(
+            select_span_candidate(45, 0, &candidates, false, false),
+            None
+        );
+    }
+
+    #[test]
+    fn span_phrase_only_gain_cannot_flip_in_auto() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        // Candidate wins only via one phrase (+25) with the dictionary
+        // score tied: not eligible, in either mode. The structural
+        // full-reverse path remains available when its whole-span
+        // Arabic-score gain holds.
+        let candidates = [SpanCandidate {
+            kind: SpanKind::WordReverse,
+            text: "ب",
+            score: 85,
+            dict_score: 60,
+        }];
+        assert_eq!(
+            select_span_candidate(60, 60, &candidates, false, false),
+            None
+        );
+        assert_eq!(
+            select_span_candidate(60, 60, &candidates, false, true),
+            None
+        );
+        let with_dict_gain = [SpanCandidate {
+            dict_score: 70,
+            ..SpanCandidate {
+                kind: SpanKind::WordReverse,
+                text: "ب",
+                score: 85,
+                dict_score: 60,
+            }
+        }];
+        assert_eq!(
+            select_span_candidate(60, 60, &with_dict_gain, false, false),
+            Some(0)
+        );
+        let full_structural = [SpanCandidate {
+            kind: SpanKind::FullReverse,
+            text: "أ",
+            score: 85,
+            dict_score: 60,
+        }];
+        assert_eq!(
+            select_span_candidate(60, 60, &full_structural, true, false),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn span_selection_is_permutation_invariant() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        fn make() -> [SpanCandidate<'static>; 3] {
+            [
+                SpanCandidate {
+                    kind: SpanKind::WordReverse,
+                    text: "ج",
+                    score: 40,
+                    dict_score: 40,
+                },
+                SpanCandidate {
+                    kind: SpanKind::PerWordReverse,
+                    text: "ب",
+                    score: 40,
+                    dict_score: 40,
+                },
+                SpanCandidate {
+                    kind: SpanKind::PerWord,
+                    text: "د",
+                    score: 40,
+                    dict_score: 40,
+                },
+            ]
+        }
+        let picked = |cs: &[SpanCandidate<'_>]| {
+            select_span_candidate(0, 0, cs, false, true).map(|i| cs[i].text)
+        };
+        assert_eq!(picked(&make()), Some("ب"));
+        let mut reversed = make();
+        reversed.reverse();
+        assert_eq!(picked(&reversed), Some("ب"));
+        let mut rotated = make();
+        rotated.rotate_left(1);
+        assert_eq!(picked(&rotated), Some("ب"));
+    }
+
+    #[test]
+    fn correct_sentence_with_accidental_reversed_phrase_stays() {
+        // Regression: reversing this correct sentence produces the known
+        // phrase من تاني while the dictionary score is unchanged
+        // (60 = 60 in the score replica). A phrase-only gain must not
+        // flip a correct span in automatic mode.
+        let input = "انا توهت تاني من الحكاية اصلا";
+        assert_eq!(run(input), input);
     }
 
     #[test]

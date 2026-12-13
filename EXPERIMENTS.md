@@ -251,4 +251,32 @@ from test v3 (not generated) was run.
   dict count + 320 phrases, no LM in span score), not lexicon
   size.
 
+## E11 — REV failure classification (before fixes) + phrase-only gate
+
+Classification of the 338 validation REV failures from E10
+(token-level buckets; a case can appear in several buckets):
+layout-punctuation tokens 132, short tokens (<=3 letters) 236,
+token-count changed 14, other mismatches 74, nothing converted
+95 cases. By group: ar->lat full is punctuation-dominated
+(67 tokens); lat->ar full is short-token-dominated (160);
+ar->lat partial mostly converts nothing at all (95 cases);
+lat->ar partial (n=62) is short-token-dominated (30).
+Proper-name bucket: 0 by construction (expected English was
+lowercased by the generator, so capitalized-name failures cannot
+be separated by that heuristic).
+
+Step-1 rule (this commit): a non-structural candidate must also
+beat the original's dictionary-word score strictly. Rationale,
+stated before seeing per-case outcomes beyond E10's aggregate:
+reversal is a claim about word order, so it must increase the
+number of recognizable words. Phrase points are O(n) chances for
+an accidental match in a long span; one +25 bigram against a tied
+dictionary score is below the evidence bar the +10 gate pretends
+to set. The structural full-reverse path (whole-span Arabic-score
+gain >= 60) is unchanged because its gain aggregates every word.
+Tests: phrase-only gain rejected in both modes, dict-gain accepted,
+structural path preserved, permutation invariance of the selected
+text, and the E10 FP sentence ("انا توهت تاني من الحكاية اصلا")
+stays unchanged end-to-end.
+
 ## New entries append below this line.
