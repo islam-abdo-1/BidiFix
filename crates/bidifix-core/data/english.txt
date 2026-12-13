@@ -12599,7 +12599,6 @@ sumofabiatch
 swallower
 swalow
 swastika
-sx
 syphilis
 taboo
 tacohead
@@ -12784,7 +12783,6 @@ wuzzie
 xkwe
 xrated
 xtc
-xx
 xxx
 xxxxxx
 yank
@@ -12817,7 +12815,6 @@ cleaver
 waffle
 clover
 pillows
-dp
 my
 packer
 goo
@@ -12828,7 +12825,6 @@ me
 missionary
 mound
 of
-mr
 diver
 piercing
 rosy
@@ -13702,7 +13698,6 @@ canon
 chatbot
 cheugy
 ci
-cd
 clickbait
 compile
 config
@@ -13728,7 +13723,6 @@ deploy
 deployment
 desync
 dlc
-dm
 docker
 downgrade
 downtime
@@ -13754,14 +13748,11 @@ funnel
 fyi
 glitch
 glitchless
-gm
-gn
 viral
 gpu
 hallucination
 hashtag
 hbu
-hd
 headcanon
 highlight
 hmu
@@ -13777,7 +13768,6 @@ irl
 iykyk
 json
 keygen
-kk
 kpi
 kubernetes
 lag
@@ -13812,7 +13802,6 @@ newbie
 ngl
 noob
 notification
-np
 null
 pointer
 nvm
@@ -13827,7 +13816,6 @@ payload
 phishing
 pls
 plz
-pm
 poc
 postmortem
 prequel
@@ -13917,7 +13905,6 @@ upvote
 ur
 vaguepost
 vector
-vm
 vod
 vpn
 wbu
@@ -13946,7 +13933,6 @@ brainstorm
 buffer
 cac
 capex
-cc
 cfo
 churn
 offline
@@ -14051,7 +14037,6 @@ template
 utilize
 variance
 vendor
-vp
 intro
 waterfall
 whiteboard
@@ -14143,7 +14128,6 @@ nutshell
 incidentally
 inshallah
 ish
-mm
 needless
 nonetheless
 oh
@@ -14397,7 +14381,6 @@ toastie
 trifle
 strife
 tutorial
-tv
 tyre
 ulez
 unavailable
@@ -14441,7 +14424,6 @@ criminy
 dadgum
 dadgummit
 tootin
-dd
 deadass
 designated
 dipset
@@ -14463,7 +14445,6 @@ frat
 gala
 whiz
 willikers
-gg
 goated
 goldarn
 gpa
@@ -14617,7 +14598,6 @@ sep
 powered
 solutions
 mar
-st
 aug
 downloads
 applications
@@ -14639,16 +14619,13 @@ pics
 sponsored
 ny
 printer
-dc
 teens
 sellers
 logo
-ms
 consumer
 hi
 releases
 wed
-hp
 featured
 browser
 tue
@@ -14661,7 +14638,6 @@ networks
 tel
 overview
 accommodation
-tx
 el
 interface
 rated
@@ -14674,10 +14650,7 @@ catalog
 searches
 input
 educational
-md
-fl
 fitness
-mb
 abstract
 output
 publication
@@ -14708,18 +14681,14 @@ specified
 mi
 careers
 implementation
-th
 galleries
 respective
-dr
 networking
-kb
 packages
 titles
 guidelines
 vol
 installation
-pp
 na
 os
 illinois

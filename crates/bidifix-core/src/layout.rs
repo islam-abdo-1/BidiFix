@@ -615,7 +615,15 @@ fn convert_token(
     // A word that already looks correct in its own script is never touched.
     // This is what keeps ordinary English and Arabic sentences intact while
     // still allowing a line to contain errors in both directions.
-    if source_score >= SOURCE_KEEP {
+    // Exception: when the line hint points the OTHER way (a hint-backed
+    // name line), a dictionary word in the token's script may still be a
+    // name typed on the wrong layout (شلايخ in a ToLatin line) — the
+    // name-tier gate below decides, with its own plausibility checks.
+    let opposite_hint = matches!(
+        (info.script, hint),
+        (Script::Arabic, Some(Direction::ToLatin)) | (Script::Latin, Some(Direction::ToArabic))
+    );
+    if source_score >= SOURCE_KEEP && !opposite_hint {
         return (token.to_string(), Conversion::None);
     }
 
@@ -762,7 +770,7 @@ fn convert_token(
         && hint == Some(Direction::ToLatin)
         && best.direction == Direction::ToLatin
         && info.mapped >= 5
-        && source_score < SOURCE_CONFIDENT
+        && (source_score < SOURCE_KEEP || opposite_hint)
         && is_valid_latin_candidate(&best.text)
         && best
             .text
@@ -770,6 +778,11 @@ fn convert_token(
             .any(|ch| matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y'));
     let (required_score, required_delta) = if best.same_script {
         (SAME_SCRIPT_CONFIDENT, SAME_SCRIPT_DELTA)
+    } else if name_hint && opposite_hint {
+        // Scores across two different lexicons are not comparable: when
+        // the line hint itself established the direction, a plausible
+        // name candidate converts on its own merit (score >= 20).
+        (NAME_HINT_CONVERT_CONFIDENT, i32::MIN / 2)
     } else if name_hint {
         (NAME_HINT_CONVERT_CONFIDENT, NAME_HINT_CROSS_SCRIPT_DELTA)
     } else if hint == Some(best.direction) {
