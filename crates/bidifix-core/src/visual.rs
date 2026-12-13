@@ -352,6 +352,15 @@ const TIE_EPSILON: i32 = 4;
 /// Arabic-score gain, computed by the caller): there the gain is
 /// measured over every word's Arabic-score, not one bigram.
 ///
+/// Structural precedence: an eligible full grapheme reverse whose
+/// whole-span Arabic-score gain holds wins outright in both modes.
+/// It is the exact inverse of visual-order copying, while per-word
+/// candidates are composites that can outscore it by keeping
+/// reversed-letter tokens that happen to be dictionary words in
+/// both readings. When the full reverse does not pass structurally
+/// (e.g. the layout stage already flipped some tokens), per-word
+/// candidates decide on their own eligibility as before.
+///
 /// Ties (top eligible candidates within `TIE_EPSILON`):
 /// - if the full reverse is among them and its structural evidence
 ///   holds, it wins in both modes: whole-span Arabic-score gain is
@@ -390,6 +399,17 @@ fn select_span_candidate(
         }
     }
     let best = best?;
+    // Structural precedence (see the doc comment): an eligible full
+    // reverse with whole-span Arabic-score evidence beats per-word
+    // composites even when they score one dictionary word higher by
+    // keeping both-readings-are-words tokens unflipped.
+    if structural_ok {
+        if let Some(i) = candidates.iter().position(|c| {
+            c.kind == SpanKind::FullReverse && eligible(c)
+        }) {
+            return Some(i);
+        }
+    }
     let best_score = candidates[best].score;
     // Distinct texts tied at the top (within epsilon).
     let tied: Vec<usize> = candidates
@@ -509,6 +529,37 @@ mod tests {
         // span is in visual order.
         let input = "استخدم الدالة `softmax(x)` وبعدين احسب الloss.";
         assert_eq!(run(input), input);
+    }
+
+    #[test]
+    fn span_structural_full_reverse_beats_higher_per_word_score() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        // Per-word composites outscore the full reverse by keeping
+        // both-readings-are-words tokens; with structural evidence
+        // the exact inverse still wins.
+        let candidates = [
+            SpanCandidate {
+                kind: SpanKind::FullReverse,
+                text: "أ",
+                score: 140,
+                dict_score: 140,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWordReverse,
+                text: "ب",
+                score: 150,
+                dict_score: 150,
+            },
+        ];
+        assert_eq!(
+            select_span_candidate(50, 50, 16, &candidates, true, false),
+            Some(0)
+        );
+        // Without structural evidence the higher score stands.
+        assert_eq!(
+            select_span_candidate(50, 50, 16, &candidates, false, false),
+            Some(1)
+        );
     }
 
     #[test]

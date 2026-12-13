@@ -405,6 +405,19 @@ already parsed correctly via the fallback entry.
 Direct corrected_span tests on the three validation spans the
 full pipeline left unchanged (E10): acceptance here with
 rejection in run() would indict the layout stage; rejection
-here indicts span scoring. Result pending this commit's CI.
+here indicts span scoring. Result: corrected_span itself
+returned None (CI 49167940537, left: None) — cause is inside
+span selection. Replica scoring shows why: per-word composites
+outscore the full reverse by keeping reversed-letter tokens
+that are dictionary words in both readings (150 vs 140 on the
+longest span), and PerWord/PerWordReverse then tie at the top
+with the full reverse outside the epsilon band, so automatic
+mode failed safe to None. Fix (this commit): structural
+precedence — an eligible full reverse with whole-span
+Arabic-score gain wins outright, since it is the exact inverse
+of visual-order copying; per-word candidates still decide when
+the full reverse fails structurally (layout-poisoned spans).
+Guarded by a pure-function test plus the three direct
+corrected_span tests.
 
 ## New entries append below this line.
