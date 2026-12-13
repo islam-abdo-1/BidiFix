@@ -153,9 +153,17 @@ fn arabic_spans(input: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-fn push_trimmed_span(input: &str, mut start: usize, mut end: usize, spans: &mut Vec<(usize, usize)>) {
+fn push_trimmed_span(
+    input: &str,
+    mut start: usize,
+    mut end: usize,
+    spans: &mut Vec<(usize, usize)>,
+) {
     while start < end {
-        let ch = input[start..].chars().next().expect("span start is a char boundary");
+        let ch = input[start..]
+            .chars()
+            .next()
+            .expect("span start is a char boundary");
         if ch == ' ' || ch == '\t' {
             start += ch.len_utf8();
         } else {
@@ -280,10 +288,8 @@ fn corrected_span(span: &str, explicit: bool) -> Option<String> {
     let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
     let structural_ok = rev_arabic >= orig_arabic + 60;
 
-    match select_span_candidate(original_score, &candidates, structural_ok, explicit) {
-        Some(idx) => Some(candidates[idx].text.to_string()),
-        None => None,
-    }
+    select_span_candidate(original_score, &candidates, structural_ok, explicit)
+        .map(|idx| candidates[idx].text.to_string())
 }
 
 /// Which rewrite of a span produced a candidate text.
@@ -461,8 +467,16 @@ mod tests {
     fn span_tie_auto_fails_safe_without_structural_evidence() {
         use super::{select_span_candidate, SpanCandidate, SpanKind};
         let candidates = [
-            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 40 },
-            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+            SpanCandidate {
+                kind: SpanKind::FullReverse,
+                text: "أ",
+                score: 40,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWordReverse,
+                text: "ب",
+                score: 40,
+            },
         ];
         assert_eq!(select_span_candidate(0, &candidates, false, false), None);
     }
@@ -471,8 +485,16 @@ mod tests {
     fn span_tie_structural_full_reverse_wins_in_auto() {
         use super::{select_span_candidate, SpanCandidate, SpanKind};
         let candidates = [
-            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 40 },
-            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+            SpanCandidate {
+                kind: SpanKind::FullReverse,
+                text: "أ",
+                score: 40,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWordReverse,
+                text: "ب",
+                score: 40,
+            },
         ];
         assert_eq!(select_span_candidate(0, &candidates, true, false), Some(0));
     }
@@ -481,8 +503,16 @@ mod tests {
     fn span_tie_explicit_uses_structural_priority() {
         use super::{select_span_candidate, SpanCandidate, SpanKind};
         let candidates = [
-            SpanCandidate { kind: SpanKind::WordReverse, text: "أ", score: 40 },
-            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+            SpanCandidate {
+                kind: SpanKind::WordReverse,
+                text: "أ",
+                score: 40,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWordReverse,
+                text: "ب",
+                score: 40,
+            },
         ];
         assert_eq!(select_span_candidate(0, &candidates, false, true), Some(1));
     }
@@ -491,8 +521,16 @@ mod tests {
     fn span_clear_winner_and_gates() {
         use super::{select_span_candidate, SpanCandidate, SpanKind};
         let candidates = [
-            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 20 },
-            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 50 },
+            SpanCandidate {
+                kind: SpanKind::FullReverse,
+                text: "أ",
+                score: 20,
+            },
+            SpanCandidate {
+                kind: SpanKind::PerWordReverse,
+                text: "ب",
+                score: 50,
+            },
         ];
         // Clear winner by score.
         assert_eq!(select_span_candidate(0, &candidates, false, false), Some(1));
@@ -525,9 +563,6 @@ mod tests {
             run("امام اي ةدراهنلا هيا ىشعتته"),
             "هتتعشى ايه النهاردة يا ماما"
         );
-        assert_eq!(
-            run("لوط ىلع اشعلا دعب حلاصتنه"),
-            "هنتصالح بعد العشا على طول"
-        );
+        assert_eq!(run("لوط ىلع اشعلا دعب حلاصتنه"), "هنتصالح بعد العشا على طول");
     }
 }
