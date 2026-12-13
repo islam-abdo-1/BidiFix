@@ -685,9 +685,9 @@ mod tests {
                 },
             ]
         }
-        let picked = |cs: &[SpanCandidate<'_>]| {
+        fn picked<'a>(cs: &[SpanCandidate<'a>]) -> Option<&'a str> {
             select_span_candidate(0, 0, cs, false, true).map(|i| cs[i].text)
-        };
+        }
         assert_eq!(picked(&make()), Some("ب"));
         let mut reversed = make();
         reversed.reverse();
