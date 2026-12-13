@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-13
+
+### Fixed
+
+- Multi-source Arabic frequency data embedded (FrequencyWords/OpenSubtitles 2018 and CAMeL dialect frequency lists, both CC BY-SA 4.0 — see DATA_SOURCES.md): the built-in Arabic lexicon grows from ~667 to ~8,600 words, covering Egyptian dialect vocabulary, and the trigram model retrains on the union at runtime.
+- Conversion is now a deterministic keyboard reversal (direct key mapping, لا→b digraph rule) instead of transliteration guessing: the letter-name readings for punctuation-mapped letters were removed, reversed readings require dictionary support plus a clear margin, and candidates must meet plausibility floors.
+- Standalone tokens convert through the explicit/window paths without any letter-count or majority condition: a lone name (`k,vihk` → نورهان), a lone letter (`h` → ا), and short layout-punctuation tokens (`i,`, `]i`, `[hi.`) all convert, while correct words in the line (dictionary or trigram-plausible, including rare English like zephyr/fjord and Egyptian verbs like بيشتغل) stay untouched.
+- Visual-order repair gained a structural full-reverse gate (dictionary score ≥20 and Arabic-score gain ≥60) and per-word orientation by dictionary/trigram evidence, so partially flipped spans (ملاعلاب مرحبا) still repair to logical order (مرحبا بالعالم) without flipping correct mixed text.
+- Held-out battery (tools/accuracy-battery.mjs, 145 unseen cases): 98.6% exact, 100% idempotent.
+
 ## [0.1.13] - 2026-12-13
 
 ### Fixed
