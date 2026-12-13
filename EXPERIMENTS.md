@@ -395,6 +395,10 @@ and are re-measured on regenerated cases in the next steps.
 
 ## E16 — Tokenizer punctuation cohesion + direct corrected_span tests
 
+> Status: the backslash-cohesion part is proposed for a targeted
+> revert in E19 (zero validation cases contain a backslash; the
+> change was outcome-neutral). The corrected_span tests stay.
+
 Layout source: Unicode CLDR keyboards/windows/ar-t-k0-windows.xml
 (Arabic 101, release-43). Punctuation keys producing Arabic
 letters there: ` [ ] ; ' , . / — already token characters in the
@@ -508,5 +512,128 @@ cohesion) is outcome-neutral on this suite and is not evidence
 for expanding the tokenizer. The dominant causes are short
 tokens (145 cases) and partial spans converting nothing (97) —
 scoring/evidence limits, not tokenization.
+
+## E19 — 1b revert proposal, default-mode test, manual vs auto, full-sentence English FP
+
+Status: local review branch only, not pushed. Measurements are
+read-only on the HEAD 32de9a8 WASM, which still contains 1b.
+The proposed revert is outcome-neutral by construction on this
+suite: 0 of 2620 regenerated B cases contain a literal
+backslash, so no measured case can change.
+
+### 1b revert proposal
+
+1b added `\` to `is_token_char` for token cohesion. No validation
+case exercises it, and the CLDR source says the backslash-position
+keys produce a backslash, not an Arabic letter, so there is no
+measured benefit. Proposal, in a separate commit:
+
+- remove `\` from `is_token_char` and restore the pre-1b block;
+- remove the two backslash assertions from
+  `layout_punctuation_stays_inside_tokens`, keeping the
+  non-backslash punctuation assertions;
+- keep `corrected_span_repairs_rejected_validation_spans` — it
+  diagnosed the span-scoring bug, not 1b.
+
+Awaiting approval; nothing pushed.
+
+### Default-mode test
+
+`options::tests::default_options_are_automatic_not_explicit`
+asserts default has `fix_layout=true`, `fix_visual_order=true`,
+`explicit_visual=false`; mixed has `fix_layout=false`,
+`explicit_visual=true`; layout has `explicit_visual=false`.
+The decision point is pinned in visual.rs by
+`span_tie_auto_fails_safe_without_structural_evidence`
+(explicit=false -> None) and
+`span_tie_explicit_uses_structural_priority`
+(explicit=true -> Some). Absence of the flag therefore cannot
+enable manual tie-breaking.
+
+### Manual measurement (read-only)
+
+Manual is action-specific in the shipping app:
+
+- layout = main in-place shortcut (`layout_only()`): fixes
+  wrong-layout text, does no visual reversal;
+- mixed = bidi preset (`mixed_direction_only()`,
+  `explicit_visual=true`): fixes visual order, does no layout
+  conversion;
+- full window = `settings::fix_options` = `FixOptions::default()`
+  (`explicit_visual=false`), so the full manual window currently
+  equals automatic. No manual-full-explicit mode is wired.
+
+Same B cases as E18, full selected sentence per case, Wilson 95%:
+
+| group | auto | manual layout | manual mixed |
+|---|---|---|---|
+| visual-order | 194/200 97.0% [93.6,98.6] | 0/200 0.0% [0.0,1.9] | 194/200 97.0% [93.6,98.6] |
+| REV full ar->lat | 164/200 82.0% [76.1,86.7] | 164/200 82.0% [76.1,86.7] | 0/200 0.0% [0.0,1.9] |
+| REV partial ar->lat | 94/200 47.0% [40.2,53.9] | 94/200 47.0% [40.2,53.9] | 0/200 0.0% [0.0,1.9] |
+| REV full lat->ar | 83/200 41.5% [34.9,48.4] | 83/200 41.5% [34.9,48.4] | 0/200 0.0% [0.0,1.9] |
+| REV partial lat->ar | 34/62 54.8% [42.5,66.6] | 34/62 54.8% [42.5,66.6] | 0/62 0.0% [0.0,5.8] |
+| FP all, E18 pool (n=1758) | 4 changed 0.23% [0.09,0.58] | 1 changed 0.06% [0.01,0.32] | 4 changed 0.23% [0.09,0.58] |
+| FP English, full sentences (n=376) | 1 changed 0.27% [0.05,1.49] | 1 changed 0.27% [0.05,1.49] | 0 changed 0.00% [0.00,1.01] |
+| FP all, full-sentence English (n=1872) | 4 changed 0.21% [0.08,0.55] | 1 changed 0.05% [0.01,0.30] | 3 changed 0.16% [0.05,0.47] |
+
+Manual failures: 294 total = 287 REV (layout) + 6 visual (mixed)
++ 1 English FP (layout).
+
+REV manual-layout failures are identical to automatic; the E18
+case-level buckets repeat exactly: short token <=3 letters 145,
+nothing converted 97, layout punctuation 19, token count changed
+14, other 12. Manual layout changed no REV outcome.
+
+Visual manual-mixed failures, 6 cases: 2 presentation-form
+normalization (the expected/input use U+FB50–U+FEFF forms; the
+output is ordinary Arabic letters, so it is byte-different but
+not semantically wrong), 2 punctuation/quote placement (the `·`
+or `"` ends up at the wrong edge), 2 partial reversals. None is
+a tie case; the explicit tie-break changed 0 of the 200 visual
+cases.
+
+FP examples: manual layout's single FP is English
+"repaid" -> "diaper" (auto and layout). Manual mixed's three FPs
+are one correct Arabic sentence and two correct mixed sentences
+that get reordered (for example the Arabic sentence beginning
+"إنه حد لو مقابلتوش..." becomes "حضن ناقص تم..."). Automatic
+has all four (the three mixed/Arabic flips plus the English word
+FP). The full manual window currently inherits all four.
+
+### English FP pool: fragments -> full sentences
+
+The old `en_pool` came from a regex that split at every period,
+including abbreviations; 262 cases included fragments such as
+"and had Mr." Its one FP was a space inserted before `--`, a
+punctuation artifact, not a word error.
+
+New `english_full_sentences()` masks common abbreviations and
+splits at paragraph boundaries before sentence boundaries;
+`english_fp_split()` uses seed 20261216 (val 2000 / test 1500,
+disjoint from the REV split); `en_full_pool()` keeps 8–25 word
+sentences that start uppercase, end in terminal punctuation, and
+do not end in an abbreviation. n=376 full sentences.
+
+Result: the old fragment FP disappears, but a real word FP
+appears — "repaid" -> "diaper" in auto/layout (mixed leaves it
+unchanged). The old pool was both hiding a real FP and reporting
+a punctuation artifact. This does not change the 0.5% gate:
+combined automatic 4/1872 has upper bound 0.55%, still above
+0.5%; layout 0.30% and mixed 0.47% are below, but layout cannot
+fix visual and mixed can flip correct Arabic.
+
+### Reading
+
+Manual mode does not improve conversion accuracy on this
+validation set. Layout fixes no visual case; mixed fixes no REV
+case; mixed's explicit tie-break changes zero of the 200 visual
+cases (194/200 either way). The remaining visual failures are
+presentation-form normalization and punctuation/partial-reversal
+cases, not ties. Layout is the safest manual action on FP
+(1/1872) but cannot fix visual; mixed/full is the only manual
+action that fixes visual but can flip correct Arabic (3/1872), a
+high-cost FP. The full window is not bolder today because
+`explicit_visual` is not wired into it; even if it were, the
+explicit mixed preset already shows no visual gain.
 
 ## New entries append below this line.
