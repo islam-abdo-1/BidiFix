@@ -1245,7 +1245,7 @@ fn arabic_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -4.0
+    sum / chars.len() as f64 > -3.3
 }
 
 fn arabic_score(text: &str) -> i32 {
