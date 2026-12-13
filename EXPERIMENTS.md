@@ -339,4 +339,31 @@ gen-b-cases). It is a dev regression case only. Validation and
 test splits are disjoint by construction (split_common), so this
 line cannot appear in a future sealed v3.
 
+## E14 — Full B re-measure after steps 1+2 (build f278679)
+
+Same validation cases as E10, automatic mode, Wilson 95%.
+Step 2 (abbreviations) had already been pushed (d0fd05d) when
+the step-1 verification was requested; f278679 adds only the
+legitimate-reversal test, engine code identical to d0fd05d.
+
+| group | before (E10) | after steps 1+2 |
+|---|---|---|
+| visual-order | 190/200 95.0% [91.0,97.3] | 190/200 95.0% [91.0,97.3] |
+| FP Arabic changed | 14/748 1.87% [1.12,3.12] | 1/748 0.13% [0.02,0.75] |
+| FP English changed | 27/262 10.31% [7.18,14.58] | 1/262 0.38% [0.07,2.13] |
+| FP mixed changed | 10/748 1.34% [0.73,2.44] | 2/748 0.27% [0.07,0.97] |
+| FP all correct changed | 51/1758 2.90% [2.21,3.79] | 4/1758 0.23% [0.09,0.58] |
+| REV full ar->lat | 131/200 65.5% | 133/200 66.5% [59.7,72.7] |
+| REV partial ar->lat | 80/200 40.0% | 81/200 40.5% [33.9,47.4] |
+| REV full lat->ar | 83/200 41.5% | 83/200 41.5% [34.9,48.4] |
+| REV partial lat->ar | 30/62 48.4% | 34/62 54.8% [42.5,66.6] |
+
+Reading: the two FP mechanisms are closed (accidental reversed
+phrase; abbreviation tokens). The combined FP point estimate is
+now below 0.5% but its upper CI bound (0.58%) is still above it,
+on n=1758 sentences of which the English pool is only 262 and
+fragment-biased. Wrong-layout recall is essentially unchanged
+and remains the dominant weakness (E11 buckets: layout-punct
+tokens, short tokens, nothing-converted partials).
+
 ## New entries append below this line.
