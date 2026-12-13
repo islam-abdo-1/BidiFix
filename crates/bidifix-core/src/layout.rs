@@ -244,6 +244,54 @@ fn repair_line(
         }
     }
 
+    // Standalone-token lines with no hint (a single pasted name/word):
+    // a Latin token that is not a correct English word and whose Arabic
+    // keyboard reading is plausible Arabic converts even without line
+    // context (k,vihk → نورهان). Correct English stays. Arabic standalone
+    // tokens keep the stricter hint requirement above, because a lone
+    // Arabic fragment is too easily a real short word (سشص stays).
+    if hint.is_none() && !explicit_layout {
+        let word_tokens = outcomes
+            .iter()
+            .filter(|outcome| {
+                let token = &line[outcome.start..outcome.end];
+                let info = classify(token);
+                info.mapped >= 1 && matches!(info.script, Script::Latin | Script::Arabic)
+            })
+            .count();
+        if word_tokens == 1 {
+            for outcome in &mut outcomes {
+                if outcome.conversion != Conversion::None {
+                    continue;
+                }
+                let token = &line[outcome.start..outcome.end];
+                if mask
+                    .get(outcome.start..outcome.end)
+                    .map(|slice| slice.iter().any(|flag| *flag))
+                    .unwrap_or(true)
+                {
+                    continue;
+                }
+                let info = classify(token);
+                if info.script == Script::Latin
+                    && info.mapped >= 2
+                    && !info.all_upper
+                    && !info.has_marks
+                    && !has_inner_upper(token)
+                    && !token.starts_with('.')
+                    && !is_correct_english(token)
+                {
+                    if let Some(candidate) = best_completion_candidate(token, Direction::ToArabic) {
+                        if arabic_score(&candidate) >= 10 {
+                            outcome.replacement = candidate;
+                            outcome.conversion = Conversion::CrossScript;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut converted = 0usize;
@@ -274,8 +322,19 @@ fn completion_eligible(token: &str, direction: Direction) -> bool {
     if info.mapped < 1 || info.all_upper || info.has_marks || has_inner_upper(token) {
         return false;
     }
+    // Short tokens carrying layout punctuation are keyboard-shaped, not
+    // English words: in `i,` the comma is the و key, in `]i`/`[hi.` the
+    // brackets/dot are layout keys (ده/جاهز). Sentence punctuation on
+    // longer tokens (hello,) does not trigger this.
+    let letters = token.chars().filter(|ch| ch.is_ascii_alphabetic()).count();
+    let layout_punct_bypass = letters <= 4
+        && token
+            .chars()
+            .any(|ch| matches!(ch, ',' | '.' | ';' | '[' | ']' | '`' | '/'));
     match direction {
-        Direction::ToArabic => info.script == Script::Latin && !is_correct_english(token),
+        Direction::ToArabic => {
+            info.script == Script::Latin && (layout_punct_bypass || !is_correct_english(token))
+        }
         Direction::ToLatin => info.script == Script::Arabic && !is_correct_arabic(token),
     }
 }
@@ -309,7 +368,9 @@ fn best_completion_candidate(token: &str, direction: Direction) -> Option<String
             // must not replace the token — relative to the source score,
             // with a small absolute allowance for short real words whose
             // dictionary score is low (رحمه).
-            (best != token && best_score >= english_score(token) - 30 && best_score >= -15)
+            (best != token
+                && best_score >= english_score(token).min(40) - 30
+                && best_score >= -15)
                 .then_some(best)
         }
         Direction::ToLatin => {
@@ -1359,7 +1420,7 @@ static ARABIC_TRIGRAM_MODEL: LazyLock<TrigramModel> = LazyLock::new(|| {
     (tri, bi, vocab.len().max(1) as f64)
 });
 
-fn arabic_trigram_plausible(token: &str) -> bool {
+pub(crate) fn arabic_trigram_plausible(token: &str) -> bool {
     let folded = fold_arabic(token);
     let chars: Vec<char> = folded.chars().collect();
     if chars.len() < 3 {

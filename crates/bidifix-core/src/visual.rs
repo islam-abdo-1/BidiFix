@@ -215,9 +215,15 @@ fn corrected_span(span: &str) -> Option<String> {
         .iter()
         .map(|word| {
             let reversed = reverse_graphemes(word);
-            if COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed))
-                && !COMMON_ARABIC_WORDS.contains(&fold_arabic(word))
-            {
+            let rev_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed));
+            let orig_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(word));
+            // Dictionary support, or a trigram-plausibility flip: the
+            // reversed form reads like Arabic and the current form does
+            // not (اليزج → جزيلا, رونلا → النور).
+            let use_reversed = (rev_common && !orig_common)
+                || (crate::layout::arabic_trigram_plausible(&reversed)
+                    && !crate::layout::arabic_trigram_plausible(word));
+            if use_reversed {
                 reversed
             } else {
                 (*word).to_string()

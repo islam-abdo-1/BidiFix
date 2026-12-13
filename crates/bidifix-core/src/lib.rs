@@ -572,6 +572,20 @@ mod tests {
     }
 
     #[test]
+    fn layout_punct_tokens_and_standalone_names_convert() {
+        // Short tokens carrying layout punctuation are keyboard-shaped:
+        // the comma/brackets are Arabic keys (و/د/ج), not punctuation.
+        assert_eq!(
+            run_with("i, fdpf hgri,m []h", &FixOptions::default()),
+            "هو بيحب القهوة جدا"
+        );
+        // A lone gibberish name token converts even without line context
+        // when its Arabic reading is plausible and its English reading
+        // is not a correct word.
+        assert_eq!(run_with("k,vihk", &FixOptions::default()), "نورهان");
+    }
+
+    #[test]
     fn explicit_layout_shortcut_converts_single_letter() {
         // The layout shortcut is an explicit request: a lone `h` is not a
         // correct English word, so it converts to the Arabic letter on
