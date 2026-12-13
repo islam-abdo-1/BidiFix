@@ -118,9 +118,12 @@ mod tests {
             run_with("hello مرحبا بالعالم", &options),
             "hello مرحبا بالعالم"
         );
-        // Word order of a visual-order copy is not repaired here: each
-        // token's letters are reversed back, but the words stay swapped.
-        assert_eq!(run_with("ملاعلاب ابحرم", &options), "بالعالم مرحبا");
+        // Word order of a visual-order copy is not repaired here. Each
+        // token's letters are reversed back only when the token itself is
+        // implausible Arabic as-is (trigram veto): ابحرم flips, while
+        // ملاعلاب — whose trigrams look like real Arabic — is left for
+        // the visual-order stage, which the mixed preset above applies.
+        assert_eq!(run_with("ملاعلاب ابحرم", &options), "ملاعلاب مرحبا");
     }
 
     #[test]

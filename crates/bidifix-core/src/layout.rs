@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -470,16 +470,30 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
                 }
             }
 
-            // No same-script reversal candidate here. Pure letter-reversed
-            // Arabic is handled by the visual-order stage, which scores
-            // whole spans in context. Per-token reversal in this stage
-            // flips correct words whenever the reversed form happens to
-            // be in the dictionary and the word itself is not (مالك →
-            // كلام), while missing genuine reversals whose source happens
-            // to score higher (مالس). Dictionary asymmetry is not
-            // evidence of reversal. Compound cases (reversed AND wrong
-            // layout) are still covered by the reversed cross-script
-            // candidates above.
+            // Same-script reversal, guarded by a character-trigram
+            // plausibility veto: dictionary asymmetry alone must not flip
+            // a word that reads like plausible Arabic (مالك → كلام was
+            // the reported case), so a token whose trigrams are common in
+            // the lexicon corpus is never reversed here. Genuine visual
+            // copies score implausibly as-is and still flip; compound
+            // cases (reversed AND wrong layout) are covered by the
+            // reversed cross-script candidates above regardless.
+            if info.mapped >= 4
+                && source_score < SOURCE_KEEP - 10
+                && !fold_arabic(token).starts_with("ال")
+                && !arabic_trigram_plausible(token)
+            {
+                push_candidate(
+                    &mut candidates,
+                    token,
+                    reverse_graphemes(token),
+                    Direction::ToArabic,
+                    true,
+                    info.mapped,
+                    hint,
+                    false,
+                );
+            }
         }
         Script::Mixed | Script::None => {}
     }
@@ -1189,6 +1203,49 @@ fn english_score(text: &str) -> i32 {
     }
 
     score
+}
+
+/// Character-trigram model over the lexicon corpus, used only as a
+/// plausibility veto for same-script reversal: a token whose trigrams are
+/// common Arabic (average conditional log-probability above the threshold)
+/// reads like a real word as-is and must never be flipped just because its
+/// reverse happens to be in the dictionary. Genuine visual-order copies
+/// (ابحرم) score as implausible as-is and still flip.
+static ARABIC_TRIGRAM_MODEL: LazyLock<
+    (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64),
+> = LazyLock::new(|| {
+    let mut tri: HashMap<(char, char, char), u32> = HashMap::new();
+    let mut bi: HashMap<(char, char), u32> = HashMap::new();
+    let mut vocab: HashSet<char> = HashSet::new();
+    for word in COMMON_ARABIC_WORDS.iter() {
+        let chars: Vec<char> = word.chars().collect();
+        vocab.extend(chars.iter().copied());
+        let mut padded = vec!['^', '^'];
+        padded.extend(chars);
+        for window in padded.windows(3) {
+            *tri.entry((window[0], window[1], window[2])).or_insert(0) += 1;
+            *bi.entry((window[0], window[1])).or_insert(0) += 1;
+        }
+    }
+    (tri, bi, vocab.len().max(1) as f64)
+});
+
+fn arabic_trigram_plausible(token: &str) -> bool {
+    let folded = fold_arabic(token);
+    let chars: Vec<char> = folded.chars().collect();
+    if chars.len() < 3 {
+        return true;
+    }
+    let (tri, bi, vocab) = &*ARABIC_TRIGRAM_MODEL;
+    let mut padded = vec!['^', '^'];
+    padded.extend(chars.iter().copied());
+    let mut sum = 0.0f64;
+    for window in padded.windows(3) {
+        let count = tri.get(&(window[0], window[1], window[2])).copied().unwrap_or(0) as f64;
+        let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
+        sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
+    }
+    sum / chars.len() as f64 > -4.0
 }
 
 fn arabic_score(text: &str) -> i32 {
