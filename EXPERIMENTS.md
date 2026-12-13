@@ -383,4 +383,28 @@ letter mapping for backslash is invented. All REV numbers from
 E10/E14 for ar->lat are therefore contaminated in that subset
 and are re-measured on regenerated cases in the next steps.
 
+## E16 — Tokenizer punctuation cohesion + direct corrected_span tests
+
+Layout source: Unicode CLDR keyboards/windows/ar-t-k0-windows.xml
+(Arabic 101, release-43). Punctuation keys producing Arabic
+letters there: ` [ ] ; ' , . / — already token characters in the
+engine. Backslash-position keys produce a backslash itself, so
+backslash is added to is_token_char for cohesion only and stays
+out of is_mapped_punctuation and the letter maps. Tests pin
+middle punctuation (l'v,p), edge punctuation (trailing dot key
+in gibberish), backslash cohesion (token_ranges), and untouched
+real punctuation.
+
+Clean REV baseline with the fixed generator on the pre-tokenizer
+build (f278679 WASM): ar->lat full 164/200 = 82.0% [76.1, 86.7],
+ar->lat partial 94/200 = 47.0% [40.2, 53.9] (vs 133/200 and
+81/200 on the contaminated cases in E14). lat->ar unchanged
+(83/200 full, 34/62 partial) — its generator direction was
+already parsed correctly via the fallback entry.
+
+Direct corrected_span tests on the three validation spans the
+full pipeline left unchanged (E10): acceptance here with
+rejection in run() would indict the layout stage; rejection
+here indicts span scoring. Result pending this commit's CI.
+
 ## New entries append below this line.

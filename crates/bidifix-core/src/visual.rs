@@ -512,6 +512,32 @@ mod tests {
     }
 
     #[test]
+    fn corrected_span_repairs_rejected_validation_spans() {
+        // The three validation visual-order spans the full pipeline
+        // previously left unchanged (EXPERIMENTS E10/E14). Calling
+        // corrected_span directly separates span scoring from the
+        // layout stage: acceptance here + rejection in run() would
+        // indict the layout stage; rejection here indicts scoring.
+        use super::corrected_span;
+        for (input, expected) in [
+            (
+                "تيشمو هتباسو كحرف ىف كلصقرا ىنا ينم دعو كل و هجاح كنم بلط شدحم اهدر ناك",
+                "كان ردها محدش طلب منك حاجه و لك وعد مني انى ارقصلك فى فرحك وسابته ومشيت",
+            ),
+            (
+                "رتسلاب رمأ انبر الو هضرب لمكأ اه",
+                "ها أكمل برضه ولا ربنا أمر بالستر",
+            ),
+            (
+                "شاهلونيم نكمم نيدباعلا ربكأ لا ةتوملا تام",
+                "مات الموتة ال أكبر العابدين ممكن مينولهاش",
+            ),
+        ] {
+            assert_eq!(corrected_span(input, false).as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
     fn still_repairs_visual_order_phrases() {
         assert_eq!(run("ملاعلاب ابحرم"), "مرحبا بالعالم");
         assert_eq!(run("العالم مرحبا"), "مرحبا العالم");

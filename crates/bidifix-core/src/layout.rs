@@ -1032,10 +1032,17 @@ fn token_ranges(line: &str) -> Vec<(usize, usize)> {
 }
 
 fn is_token_char(ch: char) -> bool {
+    // Punctuation keys that produce Arabic letters on Windows Arabic
+    // (101) — CLDR keyboards/windows/ar-t-k0-windows.xml: ` [ ] ; ' , . /
+    // — are part of a wrong-layout token, not separators, wherever
+    // they appear in it. Backslash is included for token cohesion
+    // only: on that layout the backslash-position keys produce a
+    // backslash, not an Arabic letter, so it stays unmapped (it is
+    // deliberately absent from is_mapped_punctuation).
     ch.is_ascii_alphabetic()
         || is_arabic_letter(ch)
         || is_arabic_mark(ch)
-        || matches!(ch, '[' | ']' | ';' | '\'' | '`' | ',' | '.' | '/')
+        || matches!(ch, '[' | ']' | ';' | '\'' | '`' | ',' | '.' | '/' | '\\')
 }
 
 fn classify(text: &str) -> TokenInfo {
@@ -2258,6 +2265,21 @@ mod tests {
         assert!(!is_abbreviation_token("hello."));
         assert!(!is_abbreviation_token("lvpfh."));
         assert!(!is_abbreviation_token("Mr"));
+    }
+
+    #[test]
+    fn layout_punctuation_stays_inside_tokens() {
+        // Middle/edge layout keys are token characters (CLDR Arabic
+        // 101 punctuation keys), so a wrong-layout token carrying
+        // them converts whole instead of fragmenting at the key.
+        assert!(is_token_char('\\'));
+        assert_eq!(token_ranges("l\\v,p fjpf").len(), 2);
+        assert_eq!(run("l'v,p fjpf"), "مطروح بتحب");
+        assert_eq!(run("plt hguhgl."), "حمف العالمز");
+        // Real punctuation in correct text is untouched.
+        assert_eq!(run("hello, world."), "hello, world.");
+        assert_eq!(run("one, two, three."), "one, two, three.");
+        assert_eq!(run("مرحبا بالعالم."), "مرحبا بالعالم.");
     }
 
     #[test]
