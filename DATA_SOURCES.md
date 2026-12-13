@@ -47,3 +47,40 @@ downloaded as part of the 2026-12-13 Arabic data update.
   top-N per source by corpus frequency.
 - The character-trigram models in `layout.rs` are trained at runtime
   from these lists; no model files are downloaded.
+
+## User-provided real dialect lists (2026-12-13)
+
+Provided by the project owner in chat (permission granted for use as
+training vocabulary), processed the same way (folded, deduplicated
+against everything above):
+
+- Egyptian Arabic word lists aggregated from real sources:
+  Egyptian Dialect Corpus material (real Egyptian Arabic sentences/words
+  from social media text with natural spelling variation), an Egyptian
+  stopword list, and LDNOOBW / censor-text profanity vocabularies
+  (LDNOOBW: CC BY 4.0; censor-text: public domain). The EDC material has
+  no explicit license in the file as provided; the corpus authors
+  request citation of their corpus paper.
+- English slang/colloquial lists (Urban Dictionary-derived vocabulary;
+  user-generated-content origin — review licensing before any commercial
+  redistribution beyond factual word lists).
+- Vocabulary patterns from the owner's own chat messages (Egyptian
+  dialect phrasing), extracted as word types only — no chat transcripts
+  are stored in this repository.
+
+An earlier generated candidate list (machine-conjugated forms) was
+measured against the real Egyptian data (only ~9–24% attested) and was
+**not** merged: only attested vocabulary from the real lists above is
+included.
+
+## Voice (dictation) data — not shipped yet
+
+No voice model is bundled in the app today. For a future offline
+dictation feature the evaluated options are: pretrained Whisper.cpp
+models (MIT) downloaded once into app data with explicit user consent,
+then optionally fine-tuned. Datasets marked non-commercial (e.g. QASR
+CC BY-NC, Casablanca CC BY-NC-ND for evaluation only) must not be used
+for training a shipped model; Egyptian transcribed corpora total only
+~43 hours (ArzEn, CALLHOME, MGB-3, MagicData) with licenses to verify
+per source before any use. See the project owner's
+`voice_training_data_sources.md` survey (2026-12-13) for the full table.
