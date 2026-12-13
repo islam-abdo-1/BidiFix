@@ -288,6 +288,24 @@ fn repair_line(
                         }
                     }
                 }
+                // Symmetric case for a lone Arabic token (a name typed on
+                // the Arabic layout): 5+ mapped letters that are not
+                // correct Arabic convert to their Latin keyboard reading.
+                // Shorter fragments stay: they collide too densely with
+                // real short words (سشص must not become "saw" on a guess).
+                if info.script == Script::Arabic
+                    && info.mapped >= 5
+                    && !info.has_marks
+                    && !has_inner_upper(token)
+                    && !is_correct_arabic(token)
+                {
+                    if let Some(candidate) =
+                        best_completion_candidate(token, Direction::ToLatin)
+                    {
+                        outcome.replacement = candidate;
+                        outcome.conversion = Conversion::CrossScript;
+                    }
+                }
             }
         }
     }
