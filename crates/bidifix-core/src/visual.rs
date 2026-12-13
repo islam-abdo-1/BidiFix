@@ -335,31 +335,43 @@ mod tests {
     #[test]
     fn debug_rev1_internals() {
         // TEMPORARY diagnostic (removed once the cause is known):
-        // dump span candidates for the battery-v2 visual case.
-        let span = "يد ةركفلل ريبك ناسحتسا هدنع";
-        let words: Vec<&str> = span.split_whitespace().collect();
-        let full_reverse = reverse_graphemes(span);
-        let oriented: Vec<String> = words
-            .iter()
-            .map(|word| {
-                let reversed = reverse_graphemes(word);
-                let rev_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed));
-                let orig_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(word));
-                let use_reversed = (rev_common && !orig_common)
-                    || (crate::layout::arabic_trigram_plausible(&reversed)
-                        && !crate::layout::arabic_trigram_plausible(word));
-                format!(
-                    "{word}->rev={reversed},rev_common={rev_common},orig_common={orig_common},use={use_reversed},out={}",
-                    if use_reversed { &reversed } else { word }
-                )
-            })
-            .collect();
-        panic!(
-            "DEBUG full_reverse={full_reverse:?} full_score={} orig_score={} oriented={oriented:?} corrected={corrected:?} fix={:?}",
-            score_sequence(full_reverse.split_whitespace()),
-            score_sequence(words.iter().copied()),
-            corrected_span(span),
-            run(span),
-        );
+        // dump span candidates for the battery-v2 visual cases.
+        use super::{corrected_span, reverse_graphemes, score_sequence};
+        use crate::script::{fold_arabic, COMMON_ARABIC_WORDS};
+        let mut report = String::new();
+        for span in [
+            "يد ةركفلل ريبك ناسحتسا هدنع",
+            "ةركفلل ريبك",
+            "يد هدنع",
+            "امام اي ةدراهنلا هيا ىشعتته",
+        ] {
+            let words: Vec<&str> = span.split_whitespace().collect();
+            let full_reverse = reverse_graphemes(span);
+            let oriented: Vec<String> = words
+                .iter()
+                .map(|word| {
+                    let reversed = reverse_graphemes(word);
+                    let rev_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed));
+                    let orig_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(word));
+                    let use_reversed = (rev_common && !orig_common)
+                        || (crate::layout::arabic_trigram_plausible(&reversed)
+                            && !crate::layout::arabic_trigram_plausible(word));
+                    format!(
+                        "{word}->rev={reversed},rc={rev_common},oc={orig_common},use={use_reversed}",
+                        if use_reversed { &reversed } else { word }
+                    )
+                })
+                .collect();
+            let opts = FixOptions::default();
+            let mut freport = crate::report::FixReport::default();
+            let post_layout = crate::layout::repair(span, &opts, &mut freport);
+            report.push_str(&format!(
+                "\nSPAN {span:?} post_layout={post_layout:?} corrected={corrected:?} full={full_reverse:?} full_score={} orig_score={} oriented={oriented:?}",
+                score_sequence(full_reverse.split_whitespace()),
+                score_sequence(words.iter().copied()),
+                corrected = corrected_span(&post_layout),
+            ));
+        }
+        panic!("DEBUG{report}");
     }
 }

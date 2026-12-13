@@ -89,4 +89,47 @@ direction. Missing either gate means the recommendation is
   test_v3/rebuild_phrases.py) before any v3 measurement; the old
   file is superseded, not edited by hand.
 
+## E6 — Validation threshold analysis (python replica, no test data)
+
+- Method: validation split only (1,056 EDC lines; 1,597 OOV tokens
+  with >3 folded letters). Arabic trigram replica over the candidate
+  lexicon (curated + rebuilt arabic.txt). 4-gram scored identically.
+- Arabic trigram at the current -2.73 line: 40.5% of correct
+  validation OOV tokens score at/below the line (trigram alone would
+  leave them unprotected); 7.1% of reversed tokens score above it.
+  Reaching a 0.5% correct-unprotected proxy would require thr -4.47,
+  where 90.5% of reversed tokens are (wrongly) protected. The
+  trigram threshold therefore cannot meet both sides on its own —
+  consistent with the real-data charts (35% correct lexicon words
+  below the line, protected only by dictionary membership).
+- 4-gram vs 3-gram at matched 0.5% correct-unprotected proxy:
+  reversed-protected 95.4% (4-gram) vs 90.5% (3-gram) — no gain;
+  at every swept threshold the two curves track within ~10-25
+  points with no consistent winner. Decision: do not add a 4-gram;
+  the character model stays a veto signal, not the decision.
+- English trigram at -4.0: correct OOV unprotected 0.31% (978
+  validation tokens), reversed-protected 76.3%. English threshold
+  is not the binding constraint; short-token collisions are.
+- Cost model FP:FN = 10:1. Decision: keep ARABIC_TRIGRAM_THRESHOLD
+  at -2.73 for now; move the decision to sentence level (span
+  evidence over consecutive tokens, Viterbi-style segmentation)
+  instead of moving this line. Threshold ablation at the engine
+  level (dev batteries) is still owed before the sealed run.
+
+## E7 — Dev batteries on f75fa97 WASM (before rebuild/DP changes)
+
+- verify-fix: 22/22. Dev v1: 143/145 (98.6%, biased dev number).
+  Dev v2: FP 0/40 (0%, 95% upper bound ~7.5% by rule of three),
+  CONV 11/12, visual-order 0/4.
+- Visual-order failures decoded: REV2 token انزعاج is OOV in both
+  orientations (tie between full-reverse and per-word candidates,
+  wrong tie-break wins); REV3 candidate score 40 vs original 30
+  fails the strict `> orig + 10` gate and the structural
+  full-reverse gate because the tie winner is not the full reverse.
+- Decision: fix visual candidate tie-breaking (prefer the
+  full grapheme reverse on ties) as the next single change;
+  remove the temporary diagnostic test in the same commit after
+  reading its output (per playbook: diagnostics do not enter the
+  regression suite).
+
 ## New entries append below this line.
