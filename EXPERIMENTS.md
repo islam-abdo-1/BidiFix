@@ -205,4 +205,50 @@ direction. Missing either gate means the recommendation is
   so epsilon=4 is exactly an equality test; the planned rename
   makes that explicit.
 
+## E10 — Validation B/C on build 7d72724 (auto mode only)
+
+Build: WASM artifact from CI run 49164386982 (HEAD 7d72724 =
+a217db4 tie fix + clippy .map()). Manual mode: not measurable —
+the WASM build has no preset export (fix_text_preset is part of
+the deferred D). All sets are EDC/Gutenberg VAL splits; nothing
+from test v3 (not generated) was run.
+
+- visual-order (n=200): 190/200 = 95.0%, Wilson 95% CI [91.0, 97.3].
+  Same construction pre-tie-fix was 11/200 = 5.5% [3.1, 9.6].
+- FP correct sentences (auto): Arabic changed 14/748 = 1.87%
+  [1.12, 3.12]; English changed 27/262 = 10.31% [7.18, 14.58] —
+  all 27 end with the abbreviation fragment "Mr." (sentence-split
+  artifact of the pool; excluding those, 0/235 changed); mixed
+  changed 10/748 = 1.34% [0.73, 2.44]; combined changed
+  51/1758 = 2.90% [2.21, 3.79]. All far above a 0.5% gate.
+- Arabic FP root cause (replica-verified on the failing cases):
+  13/14 outputs are the exact word-reverse of a correct sentence.
+  Dictionary score is identical forwards and backwards (same
+  words); the original has 0-1 known bigrams, the reversal has
+  1-2 accidental known bigrams, and one accidental phrase (+25)
+  beats the `> orig + 10` gate. Order evidence in span scoring is
+  exactly the 320-phrase list, nothing else.
+- Wrong-layout recall (auto): ar->lat full 131/200 = 65.5%
+  [58.7, 71.7]; ar->lat partial 80/200 = 40.0% [33.5, 46.9];
+  lat->ar full 83/200 = 41.5% [34.9, 48.4]; lat->ar partial
+  30/62 = 48.4% [36.4, 60.6]. None approaches 95%.
+- Visual failures (10/200) classified: normalization-only
+  (presentation forms correctly NFKC'd, byte-fail) 2; punctuation
+  token placement (·, quote boundary) 2; long-span partial accept
+  2; no candidate accepted despite high replica scores 3;
+  order fixed but both-readings-common tokens unflipped 1.
+- Evidence sizes (python replica of the shipped sets):
+  COMMON_ARABIC_WORDS = 76,910 folded types (706 curated entries
+  + 76,243 arabic.txt lines); COMMON_ARABIC_PHRASES = 320 folded
+  (75 curated + 245 file). score_sequence uses the full word
+  lexicon but no LM term; order sensitivity comes only from the
+  320 phrases.
+- Conclusion for the D decision: the tie fix clearly works for
+  visual-order (5.5% -> 95.0% on validation), but span scoring
+  has a structural FP hole (accidental reversed phrase flips
+  correct long sentences) and wrong-layout recall is far below
+  gate. The binding constraint is evidence type (order-blind
+  dict count + 320 phrases, no LM in span score), not lexicon
+  size.
+
 ## New entries append below this line.
