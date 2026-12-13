@@ -158,4 +158,51 @@ direction. Missing either gate means the recommendation is
   After: measurement pending on the fix build (same 200 sentences,
   same script). Decision pending that number.
 
+## E8 — Local toolchain (attempts exhausted, CI fallback)
+
+- Attempt 1: `rustup default stable` (ok, toolchain already present)
+  + target wasm32-unknown-unknown (already up to date). `cargo test`
+  then fails at link: `error: linker \`link.exe\` not found` (no VS
+  Build Tools C++ option on this machine; no link.exe anywhere under
+  Program Files VS paths).
+- Attempt 2: rust-lld as linker. With `-C link-self-contained=yes`:
+  `error: option \`-C link-self-contained\` is not supported on this
+  target`. Without it, rust-lld runs but fails: `rust-lld: error:
+  could not open 'kernel32.lib'` (no Windows SDK import libs).
+- `cargo clippy` blocked separately by Smart App Control:
+  `An Application Control policy has blocked this file. (os error
+  4551)` on clippy-driver.exe. `cargo check` (native and wasm32)
+  fails for the same root cause: dependency build scripts
+  (proc-macro2/serde/quote) must be linked host executables.
+- A winget MinGW-w64 install (~250MB) was started and stopped on
+  instruction before completion; nothing was installed from it and
+  the gnu toolchain was never installed. Nothing in this repo has
+  been built with a gnu toolchain.
+- Disk vs budget: the 2GB figure is the agreed download budget for
+  dev data/models, not a disk limit. C: is 952.56GB total,
+  471.65GB free. Downloads used so far stay dominated by the two
+  Whisper models in temp (487,601,967 + 264,464,607 bytes) and small
+  corpora (~0.74MB Gutenberg). The aborted MinGW zip is partial in
+  the winget cache and will not be resumed.
+- Decision (per instruction): local test/clippy gate replaced by
+  `cargo check` where possible — here also impossible — so CI is
+  the test/clippy path. The manual_map lint at visual.rs:283 is
+  fixed by hand with `.map(...)` as CI suggested; CI remains the
+  verification. No push bypasses CI afterwards.
+
+## E9 — Explicit-mode parameter (PLANNED, not implemented)
+
+- Drafted locally (explicit `FixOptions.explicit_visual` field
+  defaulting to automatic, exact-tie instead of epsilon,
+  permutation-invariant selection, WASM `fix_text_preset`) and
+  then reverted uncommitted on instruction: B and C measurements
+  come first, because they decide whether the tie rule is even
+  the root cause. No code from this entry is in the tree.
+- Planned semantics when implemented: automatic ties without
+  structural evidence fail safe; explicit ties break by structural
+  priority full-reverse > per-word-reversed > word-order > per-word.
+  Scores are sums of 10s and 25s (smallest nonzero difference 5),
+  so epsilon=4 is exactly an equality test; the planned rename
+  makes that explicit.
+
 ## New entries append below this line.
