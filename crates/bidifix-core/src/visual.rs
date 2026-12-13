@@ -13,7 +13,7 @@ use crate::script::{
 /// letters and words are already reversed for display. This pass normalizes the
 /// run, compares it with its reverse against a small common-word list, and only
 /// rewrites the run when the reversed form is clearly more likely.
-pub(crate) fn repair(input: &str, report: &mut FixReport) -> String {
+pub(crate) fn repair(input: &str, report: &mut FixReport, explicit: bool) -> String {
     if input.is_empty() {
         return String::new();
     }
@@ -39,7 +39,7 @@ pub(crate) fn repair(input: &str, report: &mut FixReport) -> String {
             continue;
         }
 
-        let (repaired, count) = repair_line(line);
+        let (repaired, count) = repair_line(line, explicit);
         reversed += count;
         out.push_str(&repaired);
     }
@@ -98,7 +98,7 @@ fn explicit_override_ranges(line: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
-fn repair_line(line: &str) -> (String, usize) {
+fn repair_line(line: &str, explicit: bool) -> (String, usize) {
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut reversed = 0usize;
@@ -110,7 +110,7 @@ fn repair_line(line: &str) -> (String, usize) {
         let corrected = if overrides.iter().any(|(os, oe)| start < *oe && *os < end) {
             None
         } else {
-            corrected_span(span)
+            corrected_span(span, explicit)
         };
         match corrected {
             Some(corrected) => {
@@ -187,7 +187,7 @@ fn push_trimmed_span(input: &str, mut start: usize, mut end: usize, spans: &mut 
     }
 }
 
-fn corrected_span(span: &str) -> Option<String> {
+fn corrected_span(span: &str, explicit: bool) -> Option<String> {
     // Tatweel-bearing spans are never reversed: elongation is a deliberate
     // styling choice, and reversing around it corrupts words like الـ.
     if span.contains('\u{0640}') {
@@ -239,37 +239,159 @@ fn corrected_span(span: &str) -> Option<String> {
     let per_word_score = score_sequence(per_word.split_whitespace());
     let per_word_rev_score = score_sequence(per_word_rev.split_whitespace());
 
-    let candidates = [
-        (&full_reverse, full_score),
-        (&word_reverse, word_score),
-        (&per_word, per_word_score),
-        (&per_word_rev, per_word_rev_score),
-    ];
-    let (candidate, candidate_score) = candidates
-        .into_iter()
-        .max_by_key(|(_, score)| *score)
-        .unwrap_or((&full_reverse, full_score));
-
-    // Require real evidence, not a single coincidental dictionary word. A
-    // correct span such as "وبعدين احسب ال" reversed starts with "لا", which
-    // is itself a common word, and must not be rewritten on that alone.
-    // Structural alternative for the full grapheme reverse: at least two
-    // dictionary words in the reversed form AND a large Arabic-score gain
-    // over the original (visual copies score far better as Arabic when
-    // read in logical order). Correct spans fail the dictionary floor or
-    // lose Arabic score when reversed, so they stay untouched.
-    let full_reverse_accept = candidate == &full_reverse && {
-        let orig_arabic: i32 = words.iter().map(|word| arabic_score(word)).sum();
-        let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
-        candidate_score >= 20 && rev_arabic >= orig_arabic + 60
+    // Canonicalize kinds by text: a candidate whose text equals the full
+    // grapheme reverse IS a full reverse structurally, whatever produced it.
+    let kind_of = |text: &str, kind: SpanKind| {
+        if text == full_reverse {
+            SpanKind::FullReverse
+        } else {
+            kind
+        }
     };
-    if (candidate_score >= MIN_REVERSE_SCORE && candidate_score > original_score + 10)
-        || full_reverse_accept
-    {
-        Some(candidate.to_string())
-    } else {
-        None
+    let candidates = [
+        SpanCandidate {
+            kind: SpanKind::FullReverse,
+            text: &full_reverse,
+            score: full_score,
+        },
+        SpanCandidate {
+            kind: kind_of(&word_reverse, SpanKind::WordReverse),
+            text: &word_reverse,
+            score: word_score,
+        },
+        SpanCandidate {
+            kind: kind_of(&per_word, SpanKind::PerWord),
+            text: &per_word,
+            score: per_word_score,
+        },
+        SpanCandidate {
+            kind: kind_of(&per_word_rev, SpanKind::PerWordReverse),
+            text: &per_word_rev,
+            score: per_word_rev_score,
+        },
+    ];
+
+    // Structural evidence for the full reverse: at least two dictionary
+    // words in the reversed form AND a large Arabic-score gain over the
+    // original (visual copies score far better as Arabic when read in
+    // logical order). Correct spans fail the dictionary floor or lose
+    // Arabic score when reversed, so they stay untouched.
+    let orig_arabic: i32 = words.iter().map(|word| arabic_score(word)).sum();
+    let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
+    let structural_ok = rev_arabic >= orig_arabic + 60;
+
+    match select_span_candidate(original_score, &candidates, structural_ok, explicit) {
+        Some(idx) => Some(candidates[idx].text.to_string()),
+        None => None,
     }
+}
+
+/// Which rewrite of a span produced a candidate text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpanKind {
+    FullReverse,
+    WordReverse,
+    PerWord,
+    PerWordReverse,
+}
+
+struct SpanCandidate<'a> {
+    kind: SpanKind,
+    text: &'a str,
+    score: i32,
+}
+
+/// Tie margin for span candidate scores. Scores are built from 10 points
+/// per dictionary word and 25 per known phrase, so a difference below 5
+/// is less than half a word's worth of evidence and counts as a tie.
+const TIE_EPSILON: i32 = 4;
+
+/// Pure decision: given the original span score and the candidate
+/// rewrites, pick the winning candidate index or `None` (leave the span
+/// unchanged). Extracted from `corrected_span` so the tie rules are
+/// unit-testable without the rest of the pipeline.
+///
+/// Eligibility (unchanged gates): a candidate needs score >= 25 and
+/// more than original + 10, except the full grapheme reverse, which may
+/// also qualify structurally (score >= 20 with a large Arabic-score
+/// gain, computed by the caller).
+///
+/// Ties (top eligible candidates within `TIE_EPSILON`):
+/// - if the full reverse is among them and its structural evidence
+///   holds, it wins in both modes: whole-span Arabic-score gain is
+///   span-level evidence, not a single word's luck;
+/// - in explicit mode (the user selected this text and asked for the
+///   bidi/visual fix), the remaining tie is broken by structural
+///   priority: full reverse, then per-word-reversed, then word order,
+///   then per-word;
+/// - in automatic mode a tie without structural evidence fails safe:
+///   the span is left unchanged.
+fn select_span_candidate(
+    original_score: i32,
+    candidates: &[SpanCandidate<'_>],
+    structural_ok: bool,
+    explicit: bool,
+) -> Option<usize> {
+    let eligible = |c: &SpanCandidate<'_>| {
+        (c.score >= MIN_REVERSE_SCORE && c.score > original_score + 10)
+            || (c.kind == SpanKind::FullReverse && structural_ok && c.score >= 20)
+    };
+    let mut best: Option<usize> = None;
+    for (i, c) in candidates.iter().enumerate() {
+        if eligible(c) && best.map_or(true, |b| c.score > candidates[b].score) {
+            best = Some(i);
+        }
+    }
+    let best = best?;
+    let best_score = candidates[best].score;
+    // Distinct texts tied at the top (within epsilon).
+    let tied: Vec<usize> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| eligible(c) && c.score >= best_score - TIE_EPSILON)
+        .map(|(i, _)| i)
+        .collect();
+    let distinct_texts: Vec<&str> = tied.iter().map(|&i| candidates[i].text).collect();
+    let mut uniq: Vec<&str> = Vec::new();
+    for t in distinct_texts {
+        if !uniq.contains(&t) {
+            uniq.push(t);
+        }
+    }
+    if uniq.len() <= 1 {
+        // One distinct winning text; prefer the full-reverse entry when
+        // several kinds produced it.
+        if let Some(i) = tied
+            .iter()
+            .copied()
+            .find(|&i| candidates[i].kind == SpanKind::FullReverse)
+        {
+            return Some(i);
+        }
+        return Some(best);
+    }
+    if structural_ok {
+        if let Some(i) = tied
+            .iter()
+            .copied()
+            .find(|&i| candidates[i].kind == SpanKind::FullReverse)
+        {
+            return Some(i);
+        }
+    }
+    if explicit {
+        for kind in [
+            SpanKind::FullReverse,
+            SpanKind::PerWordReverse,
+            SpanKind::WordReverse,
+            SpanKind::PerWord,
+        ] {
+            if let Some(i) = tied.iter().copied().find(|&i| candidates[i].kind == kind) {
+                return Some(i);
+            }
+        }
+    }
+    None
 }
 
 /// Minimum combined common-word/phrase score a reversal must reach. One
@@ -332,46 +454,80 @@ mod tests {
         assert_eq!(run("العالم مرحبا"), "مرحبا العالم");
     }
 
+    // Pure tie-breaking rules for select_span_candidate (abstract
+    // texts/scores; no lexicon involved). Epsilon = 4 (see the
+    // constant): scores differ by <5 only on a near-exact tie.
     #[test]
-    fn debug_rev1_internals() {
-        // TEMPORARY diagnostic (removed once the cause is known):
-        // dump span candidates for the battery-v2 visual cases.
-        use super::{corrected_span, reverse_graphemes, score_sequence};
-        use crate::script::{fold_arabic, COMMON_ARABIC_WORDS};
-        let mut report = String::new();
-        for span in [
-            "يد ةركفلل ريبك ناسحتسا هدنع",
-            "ةركفلل ريبك",
-            "يد هدنع",
-            "امام اي ةدراهنلا هيا ىشعتته",
-        ] {
-            let words: Vec<&str> = span.split_whitespace().collect();
-            let full_reverse = reverse_graphemes(span);
-            let oriented: Vec<String> = words
-                .iter()
-                .map(|word| {
-                    let reversed = reverse_graphemes(word);
-                    let rev_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(&reversed));
-                    let orig_common = COMMON_ARABIC_WORDS.contains(&fold_arabic(word));
-                    let use_reversed = (rev_common && !orig_common)
-                        || (crate::layout::arabic_trigram_plausible(&reversed)
-                            && !crate::layout::arabic_trigram_plausible(word));
-                    format!(
-                        "{word}->rev={reversed},rc={rev_common},oc={orig_common},use={use_reversed},out={}",
-                        if use_reversed { &reversed } else { word }
-                    )
-                })
-                .collect();
-            let opts = FixOptions::default();
-            let mut freport = crate::report::FixReport::default();
-            let post_layout = crate::layout::repair(span, &opts, &mut freport);
-            report.push_str(&format!(
-                "\nSPAN {span:?} post_layout={post_layout:?} corrected={corrected:?} full={full_reverse:?} full_score={} orig_score={} oriented={oriented:?}",
-                score_sequence(full_reverse.split_whitespace()),
-                score_sequence(words.iter().copied()),
-                corrected = corrected_span(&post_layout),
-            ));
-        }
-        panic!("DEBUG{report}");
+    fn span_tie_auto_fails_safe_without_structural_evidence() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        let candidates = [
+            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 40 },
+            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+        ];
+        assert_eq!(select_span_candidate(0, &candidates, false, false), None);
+    }
+
+    #[test]
+    fn span_tie_structural_full_reverse_wins_in_auto() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        let candidates = [
+            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 40 },
+            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+        ];
+        assert_eq!(select_span_candidate(0, &candidates, true, false), Some(0));
+    }
+
+    #[test]
+    fn span_tie_explicit_uses_structural_priority() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        let candidates = [
+            SpanCandidate { kind: SpanKind::WordReverse, text: "أ", score: 40 },
+            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 40 },
+        ];
+        assert_eq!(select_span_candidate(0, &candidates, false, true), Some(1));
+    }
+
+    #[test]
+    fn span_clear_winner_and_gates() {
+        use super::{select_span_candidate, SpanCandidate, SpanKind};
+        let candidates = [
+            SpanCandidate { kind: SpanKind::FullReverse, text: "أ", score: 20 },
+            SpanCandidate { kind: SpanKind::PerWordReverse, text: "ب", score: 50 },
+        ];
+        // Clear winner by score.
+        assert_eq!(select_span_candidate(0, &candidates, false, false), Some(1));
+        // Full reverse alone qualifies structurally at score 20.
+        let only_full = [SpanCandidate {
+            kind: SpanKind::FullReverse,
+            text: "أ",
+            score: 20,
+        }];
+        assert_eq!(select_span_candidate(0, &only_full, true, false), Some(0));
+        assert_eq!(select_span_candidate(0, &only_full, false, false), None);
+        // Not above original + 10: nothing is eligible.
+        assert_eq!(select_span_candidate(45, &candidates, false, false), None);
+    }
+
+    #[test]
+    fn repairs_visual_order_oov_sentences() {
+        // Regression (battery v2 visual-order cases, dev set): whole-span
+        // grapheme reversals of sentences containing OOV words. The
+        // full reverse must win ties via its structural evidence.
+        assert_eq!(
+            run("يد ةركفلل ريبك ناسحتسا هدنع"),
+            "عنده استحسان كبير للفكرة دي"
+        );
+        assert_eq!(
+            run("ديدجلا رارقلا نم حضاو جاعزنا هيف"),
+            "فيه انزعاج واضح من القرار الجديد"
+        );
+        assert_eq!(
+            run("امام اي ةدراهنلا هيا ىشعتته"),
+            "هتتعشى ايه النهاردة يا ماما"
+        );
+        assert_eq!(
+            run("لوط ىلع اشعلا دعب حلاصتنه"),
+            "هنتصالح بعد العشا على طول"
+        );
     }
 }

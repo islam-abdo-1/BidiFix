@@ -131,5 +131,31 @@ direction. Missing either gate means the recommendation is
   remove the temporary diagnostic test in the same commit after
   reading its output (per playbook: diagnostics do not enter the
   regression suite).
+- Amendment (diagnostic budget): three temporary-diagnostic CI
+  cycles were spent on compile errors in the diagnostic test
+  itself (missing imports, format placeholder, &String/&str types)
+  and produced no data. Per instructions, diagnostic cycles stop
+  here; the remaining question (one token in REV1) is settled by
+  ordinary regression tests on `corrected_span` instead.
+- Root cause confirmed by replica + membership checks: ties are
+  real and frequent. Example: هيإ folds to هيا (both readings are
+  dictionary words), so full-reverse and per-word-reversed score
+  identically (60:60) and the later candidate wins. Same shape in
+  REV2 (انزعاج/جاعزنا both OOV) and REV3 (40:40, then the strict
+  `> orig + 10` gate and the full-reverse structural gate both
+  depend on the tie winner being the full reverse).
+- Rule implemented (general, no per-word exceptions): epsilon = 4
+  (scores are 10/word and 25/phrase; <5 is below half a word of
+  evidence). Ties within epsilon: full reverse wins when its
+  structural span evidence holds (Arabic-score gain >= 60) in both
+  modes; explicit mode then breaks remaining ties by structural
+  priority (full > per-word-reversed > word-order > per-word);
+  automatic mode without structural evidence fails safe (no change).
+  Decision logic extracted to the pure function
+  `select_span_candidate` with unit tests.
+- Validation before (200 visual-order sentences from the EDC
+  validation split, f75fa97 WASM): 11/200 = 5.5% [3.1, 9.6] Wilson.
+  After: measurement pending on the fix build (same 200 sentences,
+  same script). Decision pending that number.
 
 ## New entries append below this line.

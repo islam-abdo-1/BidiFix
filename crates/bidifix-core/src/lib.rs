@@ -79,7 +79,12 @@ pub fn fix(input: &str, options: &FixOptions) -> Result<FixResult, FixError> {
         }
     }
     if options.fix_visual_order && options.strictness != Strictness::Light {
-        text = visual::repair(&text, &mut report);
+        // Explicit visual repair = the mixed-direction preset (layout
+        // stage off): the user pressed the bidi shortcut on a selection,
+        // so span ties break by structural priority instead of failing
+        // safe. The default pipeline is automatic.
+        let explicit_visual = !options.fix_layout;
+        text = visual::repair(&text, &mut report, explicit_visual);
     }
     text = spacing::fix_spacing(&text, options, &mut report);
     if options.fix_direction || options.isolate_bracketed_segments {
