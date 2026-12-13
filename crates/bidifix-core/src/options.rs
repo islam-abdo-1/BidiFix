@@ -46,6 +46,13 @@ pub struct FixOptions {
     /// Reverse high-confidence visual-order Arabic runs (stage 3).
     /// Default: `true`.
     pub fix_visual_order: bool,
+    /// The caller is an explicit user request (selected text + shortcut),
+    /// not the automatic pipeline. Visual-span ties then break by
+    /// structural priority instead of failing safe. Automatic mode
+    /// (the default) leaves tied spans unchanged unless the full
+    /// reverse's structural evidence is decisive.
+    /// Default: `false`; the mixed-direction preset enables it.
+    pub explicit_visual: bool,
     /// Stabilize paragraph direction for mixed text (stage 5).
     /// Default: `true`.
     pub fix_direction: bool,
@@ -69,6 +76,7 @@ impl Default for FixOptions {
             max_chars: MAX_INPUT_CHARS,
             fix_layout: true,
             fix_visual_order: true,
+            explicit_visual: false,
             fix_direction: true,
             isolate_bracketed_segments: false,
             fix_reversed_brackets: true,
@@ -102,6 +110,7 @@ impl FixOptions {
     pub fn mixed_direction_only() -> Self {
         Self {
             fix_layout: false,
+            explicit_visual: true,
             isolate_bracketed_segments: true,
             ..Self::default()
         }
@@ -127,3 +136,15 @@ impl std::fmt::Display for FixError {
 }
 
 impl std::error::Error for FixError {}
+
+#[cfg(test)]
+mod tests {
+    use super::FixOptions;
+
+    #[test]
+    fn explicit_visual_defaults_to_automatic() {
+        assert!(!FixOptions::default().explicit_visual);
+        assert!(FixOptions::mixed_direction_only().explicit_visual);
+        assert!(!FixOptions::layout_only().explicit_visual);
+    }
+}
