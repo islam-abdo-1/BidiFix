@@ -1380,8 +1380,8 @@ fn arabic_trigram_plausible(token: &str) -> bool {
 /// in the dictionary OR with plausible English trigrams is a correct,
 /// understandable word and is left alone; only implausible tokens
 /// (keyboard gibberish like `lvpfh`, `hsghl`) convert. Threshold
-/// calibrated on the corpus: correct words average above -3.5/char,
-/// gibberish below it.
+/// calibrated on the corpus: correct words (including rare ones like
+/// zephyr and fjord) average above -4.0/char, gibberish below it.
 static ENGLISH_TRIGRAM_MODEL: LazyLock<
     (HashMap<(char, char, char), u32>, HashMap<(char, char), u32>, f64),
 > = LazyLock::new(|| {
@@ -1429,7 +1429,10 @@ fn english_trigram_avg(token: &str) -> Option<f64> {
 }
 
 fn english_trigram_plausible(token: &str) -> bool {
-    matches!(english_trigram_avg(token), Some(avg) if avg > -3.5)
+    // Calibrated on the corpus: rare but correct English (zephyr, fjord,
+    // syzygy, onomatopoeia) averages above -4.0/char, while keyboard
+    // gibberish (lvpfh, hsghl, ugjdi) falls below it.
+    matches!(english_trigram_avg(token), Some(avg) if avg > -4.0)
 }
 
 /// A token is "correct and understandable" in its own script when the
