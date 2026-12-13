@@ -629,7 +629,11 @@ fn convert_token(
 
     let mut best = Candidate {
         text: token.to_string(),
-        score: source_score,
+        // With an opposite hint the source dictionary score must not
+        // outrank every candidate by construction (شلايخ scores 100 as
+        // Arabic, its name reading abdo scores 20): start from the floor
+        // and let the tier gates below decide conversion or not.
+        score: if opposite_hint { i32::MIN } else { source_score },
         same_script: true,
         direction: match info.script {
             Script::Latin => Direction::ToArabic,
