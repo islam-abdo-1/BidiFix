@@ -217,7 +217,7 @@ fn repair_line(
         }
         let info = classify(token);
         (info.script == Script::Latin && is_correct_english(token))
-            || (info.script == Script::Arabic && is_correct_arabic(token))
+            || (info.script == Script::Arabic && is_correct_arabic_explicit(token))
     });
     if explicit_layout && hint.is_none() && !any_correct_in_line {
         for outcome in &mut outcomes {
@@ -248,7 +248,7 @@ fn repair_line(
                     if info.mapped >= 2
                         && !info.has_marks
                         && !has_inner_upper(token)
-                        && !is_correct_arabic(token) =>
+                        && !is_correct_arabic_explicit(token) =>
                 {
                     best_completion_candidate(token, Direction::ToLatin)
                 }
@@ -1446,11 +1446,11 @@ static ARABIC_TRIGRAM_MODEL: LazyLock<TrigramModel> = LazyLock::new(|| {
     (tri, bi, vocab.len().max(1) as f64)
 });
 
-pub(crate) fn arabic_trigram_plausible(token: &str) -> bool {
+pub(crate) fn arabic_trigram_avg(token: &str) -> Option<f64> {
     let folded = fold_arabic(token);
     let chars: Vec<char> = folded.chars().collect();
     if chars.len() < 3 {
-        return true;
+        return None;
     }
     let (tri, bi, vocab) = &*ARABIC_TRIGRAM_MODEL;
     let mut padded = vec!['^', '^'];
@@ -1461,8 +1461,22 @@ pub(crate) fn arabic_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -2.73
+    Some(sum / chars.len() as f64)
 }
+
+pub(crate) fn arabic_trigram_plausible(token: &str) -> bool {
+    match arabic_trigram_avg(token) {
+        None => true,
+        Some(avg) => avg > ARABIC_TRIGRAM_THRESHOLD,
+    }
+}
+
+/// Plausibility threshold for Arabic trigram spelling. Chosen on a
+/// validation split (held-out training sentences, never the test set)
+/// from the false-positive budget: correct out-of-dictionary spellings
+/// above the line stay protected, keyboard/visual gibberish below it
+/// may convert. See accuracy_report_v3.md for the validation curve.
+const ARABIC_TRIGRAM_THRESHOLD: f64 = -2.73;
 
 /// English character-trigram model over the frequency dictionary plus the
 /// curated core vocabulary (two independent sources in this repo), used
@@ -1546,6 +1560,28 @@ fn is_correct_arabic(token: &str) -> bool {
     // a plausible-looking trigram average on 2-3 letters (اثق for "her")
     // must not protect keyboard gibberish from conversion.
     fold_arabic(token).chars().count() > 3 && arabic_trigram_plausible(token)
+}
+
+/// Correctness test for the explicit layout shortcut only (the user
+/// selected this text and asked for layout conversion). A token whose
+/// only evidence is presence in the large frequency lexicon, while its
+/// spelling is strongly implausible Arabic (trigram average at or below
+/// -3.2, well under the plausibility line), does not count as correct
+/// here: frequency lists contain rare noise tokens (a name typed on the
+/// Arabic layout, شلايخ for "abdo", is attested in CAMeL DA yet reads as
+/// gibberish). The normal (non-explicit) paths keep the full dictionary
+/// protection, so correct rare words in ordinary text are never touched
+/// by this rule; the explicit candidate floors still apply on top.
+fn is_correct_arabic_explicit(token: &str) -> bool {
+    if !is_correct_arabic(token) {
+        return false;
+    }
+    if arabic_score(token) >= SOURCE_KEEP
+        && matches!(arabic_trigram_avg(token), Some(avg) if avg <= -3.2)
+    {
+        return false;
+    }
+    true
 }
 
 pub(crate) fn arabic_score(text: &str) -> i32 {
