@@ -64,6 +64,23 @@ def parse_maps():
 
 LAT2AR_MAP, AR2LAT_MAP = parse_maps()
 
+def check_roundtrip() -> None:
+    # Every mapped Arabic letter must survive Arabic -> keys -> Arabic,
+    # and every Latin key (including punctuation keys) must survive
+    # keys -> Arabic -> keys. The لا digraph is the one multi-char
+    # case: generation emits the single 'b' key, decoding inverts it.
+    for ar_char, key in AR2LAT_MAP.items():
+        assert LAT2AR_MAP.get(key) == ar_char, (
+            f"roundtrip failed: {ar_char!r} -> {key!r} -> {LAT2AR_MAP.get(key)!r}"
+        )
+    for key, ar_val in LAT2AR_MAP.items():
+        if len(ar_val) == 1:
+            assert AR2LAT_MAP.get(ar_val) == key, (
+                f"roundtrip failed: {key!r} -> {ar_val!r} -> {AR2LAT_MAP.get(ar_val)!r}"
+            )
+    assert ar_to_lat_gibberish("لا") == "b"
+    assert lat_to_ar_gibberish("b") == "لا"
+
 def ar_to_lat_gibberish(text: str) -> str:
     out = []
     i = 0
@@ -88,6 +105,8 @@ def lat_to_ar_gibberish(text: str) -> str:
 def lat_gibberish_to_ar(text: str) -> str:
     # generation-side decoder (inverse of ar_to_lat_gibberish on its image)
     return lat_to_ar_gibberish(text)
+
+check_roundtrip()
 
 # ---- lexicons for OOV flags (post-rebuild shipped files) ----
 def load_arabic_lexicon():
