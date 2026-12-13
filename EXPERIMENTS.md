@@ -304,4 +304,39 @@ in a rare shape, never a wrong conversion.
 Tests: Mr./Dr./e.g./etc. survive end-to-end, mixed-line survival,
 pattern both ways (hello./lvpfh./bare Mr are not abbreviations).
 
+## E13 — Step-1 eligibility condition (verbatim) + mini re-measure
+
+Condition in `select_span_candidate` (after the scaling fix):
+non-structural eligibility requires ALL of score >= 25,
+score > original + 10, and (dict_score > original_dict_score
+OR net phrase gain >= ceil((span_words - 1) / 2)). The
+dictionary comparison is strict (>), never >=: a tied dictionary
+score contributes no word evidence, so the phrase term must carry
+the order claim at the scaled rate. The structural full-reverse
+path (score >= 20 with whole-span Arabic gain >= 60) is separate
+and unchanged.
+
+Legitimate-reversal guard test:
+`repairs_genuinely_reversed_known_sentences_in_auto` covers the
+two shapes the phrase gate must not break — letters+order
+reversed with dictionary gain (ملاعلاب ابحرم), and order-only
+reversed two-word spans with tied dictionary and one net phrase
+(العالم مرحبا).
+
+Mini re-measure on the step-1 WASM build (b8f97b3, CI artifact),
+validation only, automatic mode, Wilson 95%:
+- visual-order n=200: 190/200 = 95.0% [91.04, 97.26] — unchanged
+  from E10 (190/200). Not below the 90% stop line.
+- FP correct Arabic n=748: changed 1/748 = 0.13% (changed-rate CI
+  approx [0.02, 0.75]), down from 14/748 = 1.87% [1.12, 3.12].
+  Stop conditions (visual < 90% or FP not improved) not triggered.
+
+Provenance of the regression sentence in
+`correct_sentence_with_accidental_reversed_phrase_stays`:
+"انا توهت تاني من الحكاية اصلا" is an EDC validation-split line
+(one of the 14 FP failures in E10, from the validation pool in
+gen-b-cases). It is a dev regression case only. Validation and
+test splits are disjoint by construction (split_common), so this
+line cannot appear in a future sealed v3.
+
 ## New entries append below this line.

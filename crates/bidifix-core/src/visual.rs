@@ -517,6 +517,20 @@ mod tests {
         assert_eq!(run("العالم مرحبا"), "مرحبا العالم");
     }
 
+    #[test]
+    fn repairs_genuinely_reversed_known_sentences_in_auto() {
+        // The phrase-gain gate must not break legitimate reversals:
+        // (a) letters+order reversed, original tokens are not
+        // dictionary words, the corrective reading is fully known
+        // (dictionary gain > 0) -> repairs in automatic mode;
+        // (b) only word order reversed (layout already fixed the
+        // letters), dictionary tied, one net phrase in a two-word
+        // span -> repairs via the scaled phrase rule.
+        assert_eq!(run("ملاعلاب ابحرم"), "مرحبا بالعالم");
+        assert_eq!(run("ابحرم ملاعلاب"), "مرحبا بالعالم");
+        assert_eq!(run("العالم مرحبا"), "مرحبا العالم");
+    }
+
     // Pure tie-breaking rules for select_span_candidate (abstract
     // texts/scores; no lexicon involved). Epsilon = 4 (see the
     // constant): scores differ by <5 only on a near-exact tie.
@@ -727,6 +741,10 @@ mod tests {
         // phrase من تاني while the dictionary score is unchanged
         // (60 = 60 in the score replica). A phrase-only gain must not
         // flip a correct span in automatic mode.
+        // Provenance: EDC validation-split line (pool behind the
+        // 14/748 Arabic FP failures in EXPERIMENTS E10), used here as
+        // a dev regression case only; validation and the sealed test
+        // split are disjoint by construction, so it cannot enter v3.
         let input = "انا توهت تاني من الحكاية اصلا";
         assert_eq!(run(input), input);
     }
