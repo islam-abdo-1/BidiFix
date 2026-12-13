@@ -265,18 +265,27 @@ Proper-name bucket: 0 by construction (expected English was
 lowercased by the generator, so capitalized-name failures cannot
 be separated by that heuristic).
 
-Step-1 rule (this commit): a non-structural candidate must also
-beat the original's dictionary-word score strictly. Rationale,
-stated before seeing per-case outcomes beyond E10's aggregate:
-reversal is a claim about word order, so it must increase the
-number of recognizable words. Phrase points are O(n) chances for
-an accidental match in a long span; one +25 bigram against a tied
-dictionary score is below the evidence bar the +10 gate pretends
-to set. The structural full-reverse path (whole-span Arabic-score
-gain >= 60) is unchanged because its gain aggregates every word.
-Tests: phrase-only gain rejected in both modes, dict-gain accepted,
-structural path preserved, permutation invariance of the selected
-text, and the E10 FP sentence ("انا توهت تاني من الحكاية اصلا")
-stays unchanged end-to-end.
+Step-1 rule (this commit): a non-structural candidate needs
+order evidence beyond the +10 score margin, in either of two
+forms: (a) a strictly higher dictionary-word score than the
+original, or (b) a net phrase gain of at least
+ceil((words - 1) / 2). Rationale, stated from the scoring
+structure rather than the failing cases: reversal is a claim
+about word order, so it must make more words recognizable (a)
+or match phrases at a rate chance cannot explain (b) — a span
+offers (words - 1) adjacent pairs, so one accidental bigram in
+a long span is expected under the null, while in a two-word
+span the single pair is the whole order decision. (A first
+draft requiring (a) alone broke two pre-existing tests where
+layout had already fixed the letters and only word order was
+wrong in a two-word span; form (b) keeps those while still
+blocking the long-span accidental-phrase flips.) The structural
+full-reverse path (whole-span Arabic-score gain >= 60) is
+unchanged because its gain aggregates every word.
+Tests: phrase-only gain rejected at n=6 in both modes and
+accepted at n=2, dict-gain accepted, structural path preserved,
+permutation invariance of the selected text, and the E10 FP
+sentence ("انا توهت تاني من الحكاية اصلا") stays unchanged
+end-to-end.
 
 ## New entries append below this line.
