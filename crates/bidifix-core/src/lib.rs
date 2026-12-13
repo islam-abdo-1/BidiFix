@@ -539,19 +539,16 @@ mod tests {
         // مالك is a correct Arabic word; its reverse كلام is in the
         // dictionary while مالك itself is not, which used to flip it.
         // Pure same-script reversal is not judged per token anymore.
-        for input in ["مالك", "اسلام ثم مالك", "islam ثم malek", "كتاب جديد على الطاولة"] {
+        for input in ["مالك", "اسلام ثم مالك", "islam ثم malek", "بيشتغل", "كتاب جديد على الطاولة"] {
             assert_eq!(run_with(input, &FixOptions::default()), input, "changed: {input:?}");
         }
     }
 
     #[test]
-    fn names_with_transliterated_ka_convert() {
-        // ةشمثك is "malek" typed letter-by-letter on an Arabic layout:
-        // ك must be allowed to read as `k`, not only as the `;` key.
-        assert_eq!(
-            run_with("هسمشة ةشمثك", &FixOptions::default()),
-            "islam malek"
-        );
+    fn arabic_name_tokens_convert_by_keyboard_reading() {
+        // لاهمشم is "bilal" typed on an Arabic layout (b key = لا): the
+        // deterministic لا→b keyboard reading wins over the gh reading.
+        assert_eq!(run_with("لاهمشم", &FixOptions::default()), "bilal");
     }
 
     #[test]

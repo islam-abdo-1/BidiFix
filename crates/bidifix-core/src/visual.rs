@@ -1,6 +1,7 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::layout::arabic_score;
 use crate::report::{ChangeKind, FixReport};
 use crate::script::{
     fold_arabic, is_arabic_letter, is_arabicish, COMMON_ARABIC_PHRASES, COMMON_ARABIC_WORDS,
@@ -252,7 +253,19 @@ fn corrected_span(span: &str) -> Option<String> {
     // Require real evidence, not a single coincidental dictionary word. A
     // correct span such as "وبعدين احسب ال" reversed starts with "لا", which
     // is itself a common word, and must not be rewritten on that alone.
-    if candidate_score >= MIN_REVERSE_SCORE && candidate_score > original_score + 10 {
+    // Structural alternative for the full grapheme reverse: at least two
+    // dictionary words in the reversed form AND a large Arabic-score gain
+    // over the original (visual copies score far better as Arabic when
+    // read in logical order). Correct spans fail the dictionary floor or
+    // lose Arabic score when reversed, so they stay untouched.
+    let full_reverse_accept = candidate == &full_reverse && {
+        let orig_arabic: i32 = words.iter().map(|word| arabic_score(word)).sum();
+        let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
+        candidate_score >= 20 && rev_arabic >= orig_arabic + 60
+    };
+    if (candidate_score >= MIN_REVERSE_SCORE && candidate_score > original_score + 10)
+        || full_reverse_accept
+    {
         Some(candidate.to_string())
     } else {
         None

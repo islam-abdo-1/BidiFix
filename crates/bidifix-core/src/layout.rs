@@ -34,6 +34,7 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
     // their own script convert even without a line hint.
     let explicit_layout =
         options.fix_layout && !options.fix_visual_order && !options.fix_direction;
+    let defer_same_script = options.fix_visual_order;
     let mut out = String::with_capacity(input.len());
     let mut converted = 0usize;
     let mut same_script_reversed = 0usize;
@@ -61,7 +62,7 @@ pub(crate) fn repair(input: &str, options: &FixOptions, report: &mut FixReport) 
 
         let line_end = line_start + line.len();
         let line_mask = &mask[line_start..line_end];
-        let (fixed, cross, same) = repair_line(line, line_mask, explicit_layout);
+        let (fixed, cross, same) = repair_line(line, line_mask, explicit_layout, defer_same_script);
         converted += cross;
         same_script_reversed += same;
         out.push_str(&fixed);
@@ -79,12 +80,28 @@ fn repair_line(
     line: &str,
     mask: &[bool],
     explicit_layout: bool,
+    defer_same_script: bool,
 ) -> (String, usize, usize) {
     if looks_like_code_line(line) {
         return (line.to_string(), 0, 0);
     }
 
     let hint = detect_direction(line, mask);
+
+    let arabic_token_count = token_ranges(line)
+        .iter()
+        .filter(|(start, end)| {
+            !mask
+                .get(*start..*end)
+                .map_or(true, |slice| slice.iter().any(|flag| *flag))
+                && classify(&line[*start..*end]).script == Script::Arabic
+        })
+        .count();
+    // When the visual-order stage will also run, defer per-token
+    // same-script flips on multi-word Arabic lines to it: flipping one
+    // token poisons the span evidence it needs (ملاعلاب ابحرم). Single
+    // tokens and the layout-only preset (no visual stage) still flip here.
+    let allow_same_script = !(defer_same_script && arabic_token_count >= 2);
 
     // First pass: convert each token on its own evidence, as before.
     struct Outcome {
@@ -104,7 +121,7 @@ fn repair_line(
         let (replacement, conversion) = if protected {
             (token.to_string(), Conversion::None)
         } else {
-            convert_token(token, hint)
+            convert_token(token, hint, allow_same_script)
         };
         outcomes.push(Outcome {
             start,
@@ -302,8 +319,13 @@ fn repair_line(
                     if let Some(candidate) =
                         best_completion_candidate(token, Direction::ToLatin)
                     {
-                        outcome.replacement = candidate;
-                        outcome.conversion = Conversion::CrossScript;
+                        // Stricter floor for standalone Arabic tokens:
+                        // correct-but-unlisted Egyptian verbs (بيشتغل)
+                        // must not flip to Latin nonsense on a guess.
+                        if english_score(&candidate) >= 25 {
+                            outcome.replacement = candidate;
+                            outcome.conversion = Conversion::CrossScript;
+                        }
                     }
                 }
             }
@@ -566,7 +588,11 @@ struct Candidate {
     direction: Direction,
 }
 
-fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
+fn convert_token(
+    token: &str,
+    hint: Option<Direction>,
+    allow_same_script: bool,
+) -> (String, Conversion) {
     let info = classify(token);
     if info.script == Script::None || info.script == Script::Mixed {
         return (token.to_string(), Conversion::None);
@@ -690,6 +716,7 @@ fn convert_token(token: &str, hint: Option<Direction>) -> (String, Conversion) {
             // cases (reversed AND wrong layout) are covered by the
             // reversed cross-script candidates above regardless.
             if info.mapped >= 4
+                && allow_same_script
                 && source_score < SOURCE_KEEP - 10
                 && !fold_arabic(token).starts_with("ال")
                 && !arabic_trigram_plausible(token)
@@ -941,7 +968,7 @@ const HINT_CROSS_SCRIPT_DELTA: i32 = 20;
 const NAME_HINT_CONVERT_CONFIDENT: i32 = 20;
 const NAME_HINT_CROSS_SCRIPT_DELTA: i32 = 8;
 /// Score penalty for reading `لا` as `gh` instead of the single `b` key.
-const GH_VARIANT_PENALTY: i32 = 5;
+const GH_VARIANT_PENALTY: i32 = 10;
 const SAME_SCRIPT_DELTA: i32 = 60;
 const EVIDENCE_THRESHOLD: i32 = 60;
 const EVIDENCE_MARGIN: i32 = 40;
@@ -1228,42 +1255,6 @@ fn arabic_to_latin_variants(text: &str) -> Vec<(String, bool)> {
             }
         }
 
-        // Transliteration reading for letters whose layout key is
-        // punctuation: ك sits on `;`, ط on `'`, ج/د on `[`/`]`, و on `,`.
-        // Names typed letter-by-letter across layouts (ةشمثك for "malek")
-        // need the alphabetic reading (ك→k, ط→t, ج→j, د→d, و→w…); the
-        // layout reading stays as the unpenalized variant and the
-        // transliteration carries the penalty flag so layout wins ties.
-        let translit = match chars[index] {
-            'ك' => 'k',
-            'ط' => 't',
-            'ج' => 'j',
-            'د' => 'd',
-            'ذ' => 'z',
-            'ظ' => 'z',
-            'ز' => 'z',
-            'و' => 'w',
-            _ => '\0',
-        };
-        if translit != '\0' {
-            let layout = latin_for_arabic(chars[index]).unwrap_or(chars[index]);
-            let mut expanded = Vec::with_capacity(variants.len() * 2);
-            for (variant, penalized) in variants {
-                let mut with_layout = variant.clone();
-                with_layout.push(layout);
-                expanded.push((with_layout, penalized));
-                let mut with_translit = variant;
-                with_translit.push(translit);
-                expanded.push((with_translit, true));
-            }
-            variants = expanded;
-            if variants.len() > 64 {
-                variants.truncate(64);
-            }
-            index += 1;
-            continue;
-        }
-
         match latin_for_arabic(chars[index]) {
             Some(latin) => {
                 for (variant, _) in &mut variants {
@@ -1453,7 +1444,7 @@ pub(crate) fn arabic_trigram_plausible(token: &str) -> bool {
         let context = bi.get(&(window[0], window[1])).copied().unwrap_or(0) as f64;
         sum += ((count + 0.1) / (context + 0.1 * vocab)).ln();
     }
-    sum / chars.len() as f64 > -2.95
+    sum / chars.len() as f64 > -3.09
 }
 
 /// English character-trigram model over the frequency dictionary plus the
@@ -1527,7 +1518,7 @@ fn is_correct_arabic(token: &str) -> bool {
     arabic_score(token) >= SOURCE_KEEP || arabic_trigram_plausible(token)
 }
 
-fn arabic_score(text: &str) -> i32 {
+pub(crate) fn arabic_score(text: &str) -> i32 {
     let letters: String = text.chars().filter(|ch| is_arabic_letter(*ch)).collect();
     if letters.is_empty() {
         return 0;

@@ -724,7 +724,15 @@ pub(crate) static COMMON_ARABIC_WORDS: LazyLock<HashSet<String>> = LazyLock::new
         "هتيجي",
         "هنروح",
     ];
-    WORDS.iter().map(|word| fold_arabic(word)).collect()
+    WORDS
+        .iter()
+        .map(|word| fold_arabic(word))
+        .chain(
+            include_str!("../data/arabic.txt")
+                .lines()
+                .map(|word| fold_arabic(word.trim())),
+        )
+        .collect()
 });
 
 /// Common two-word phrases used when deciding whether a run was copied in
