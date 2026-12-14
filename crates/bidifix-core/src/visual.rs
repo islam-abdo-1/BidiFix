@@ -199,6 +199,10 @@ fn push_trimmed_span(
 /// Test/direct-span entry point. The line context is unknown here, so
 /// the two-word pure-Arabic exception is not available; production calls
 /// [`corrected_span_in_line`] with the actual line.
+///
+/// Kept for direct-span unit tests; production calls [`corrected_span_in_line`]
+/// with the real `line_has_latin`, so this wrapper is dead code outside tests.
+#[allow(dead_code)]
 fn corrected_span(span: &str, explicit: bool) -> Option<String> {
     corrected_span_in_line(span, explicit, true)
 }
