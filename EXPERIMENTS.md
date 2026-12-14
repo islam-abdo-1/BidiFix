@@ -637,3 +637,144 @@ high-cost FP. The full window is not bolder today because
 explicit mixed preset already shows no visual gain.
 
 ## New entries append below this line.
+
+## E20 — Visual non-structural veto + narrow -aid lemma
+
+Status: implemented locally in two commits; not pushed. The pre-code
+measurements below are on the same 2,734-case corpus and the `32de9a8`
+WASM artifact; the visual numbers come from the exact Python replica
+(validated 1,696/1,696). Post-implementation WASM measurement is
+pending CI.
+
+### Visual veto: measurements before code
+
+Rule (automatic, and explicit because the numbers are identical): if
+`structural_ok == false`, accept a candidate only when
+`dict_score(candidate) - dict_score(original) >= 20` (two dictionary
+words). Exception: a two-word span on a line with no Latin token, with a
+dictionary tie and one net phrase.
+
+Implementation note: the veto is applied to the selected candidate (a
+post-selection guard), matching the measurement. The candidate-level
+filter variant was also simulated and produced byte-identical output on
+all 2,734 cases in both automatic and explicit modes, so the two forms
+are equivalent on this corpus. The post-selection form keeps the
+existing pure selector tests intact.
+
+1(a) Exception exposure in the 1,496 correct Arabic + mixed cases:
+- correct Arabic (748): 0 cases contain a two-word span; 0
+  exception-eligible candidates; 0 flipped today; 0 after the rule.
+- mixed (748): 747 cases contain a two-word Arabic span, but every one
+  is on a line with a Latin token, so 0 are exception-eligible. The
+  two weak two-word flips (the known FPs) are blocked by the rule.
+- both: 0 exception-eligible candidates in 1,496 cases; 0 flipped
+  today; 0 after. The exception has zero measured effect on this
+  corpus.
+- the three weak non-structural selected spans are exactly the three
+  FPs (1 correct Arabic, 10 words, gain +10; 2 mixed, 2 words, gain 0);
+  none is exception-eligible. There are no strong non-structural
+  selected spans in the 1,496.
+
+The exception is therefore a product decision to preserve the existing
+two-word pure-Arabic phrase-order repair (`العالم مرحبا` ->
+`مرحبا العالم`), not a measured FP fix. Accepted risk: a correct
+standalone two-word Arabic line whose reversed bigram is a known phrase
+can still flip (for example `من يوم` -> `يوم من`); this pattern is not
+in the 1,496-case corpus, so the risk is latent, not measured. The
+alternative (close every non-structural candidate in automatic mode)
+gives the same corpus numbers (194/200 visual, 1,496/1,496
+correct/mixed, REV unchanged) but removes that behavior and fails
+`still_repairs_visual_order_phrases` and
+`repairs_genuinely_reversed_known_sentences_in_auto`; it is not
+adoptable without an explicit product decision to drop the behavior.
+
+1(b) Visual successes:
+- 194/200 pass; all 194 are `FullReverse` with `structural_ok=true`.
+- 0/194 successes are non-FullReverse. The six failures are 4
+  FullReverse + 2 PerWord, none of them a non-structural success.
+- the veto's rejection set is disjoint from every visual win. The
+  blanket close also loses none of the 194, but it breaks the
+  two-word phrase-order pipeline tests above. Applied at the candidate
+  level it would also reject the strong non-structural unit case at
+  visual.rs:560 (+100 per-word gain); the `dict_gain >= 20` veto keeps
+  that case eligible, and the exception keeps the two-word phrase-order
+  case.
+- expected after the veto alone: 194/200 visual, 1,496/1,496
+  correct/mixed, REV 164/94/83/34, combined FP 1/1872 (only
+  `repaid`).
+
+### Lemma: A only (-aid -> -ay)
+
+A is a narrow stabilization, not a general lexicon fix. Root cause:
+the English lexicon is incomplete for inflected forms; `repaid` is
+absent, `repay` is present, and `english_score("repaid") = 29`, so the
+Latin same-script reversal gate accepts `diaper` (139) over it.
+
+Rule (scoped to the Latin same-script reversal candidate only):
+- lowercase the token; if it is in EN_WORDS, keep it;
+- else if it ends with `-aid`, replace that suffix with `-ay`; keep it
+  if the resulting stem is ASCII alphabetic, length >= 2, and in
+  EN_WORDS.
+No other inflection rules. No dictionary additions.
+
+Implemented as `is_known_english_word` in `layout.rs`, guarding the
+same-script reversal candidate before it is pushed. `repaid` stays;
+`olleh` and `hsilgne` still reverse.
+
+Measured: 0 false accepts in 2,000 reversed lexicon words (of which
+1,972 are gate-reachable) and 0/2,000 gibberish; 0/662 REV cases
+blocked; 1 English pool token protected (`repaid`). B/C were measured
+and rejected: 3/2,000 and 10/2,000 reversed-lexicon false accepts with
+no additional measured FP gain; C is at the 0.5% token level.
+
+The general fix is lexicon expansion, not more suffix rules. Licensed
+sources to evaluate (no implementation yet):
+- FrequencyWords (Hermit Dave): the **content is CC BY-SA 4.0**; the
+  MIT license covers the generator code only (see `DATA_SOURCES.md`).
+  It is already the source of `data/arabic.txt`, not `data/english.txt`
+  (the English list's upstream provenance is undocumented). Extending
+  the English frequency tier from it inherits CC BY-SA 4.0 and the
+  attribution/share-alike terms.
+- SCOWL (Kevin Atkinson): the license text grants permission to use,
+  copy, modify, distribute and sell the lists (permissive BSD-style),
+  but it is not an SPDX-standard identifier; **SPDX label غير مؤكد**.
+  Coverage without frequency; use to fill inflections, then filter,
+  and keep the copyright notice.
+- Leipzig Corpora Collection: **license غير مؤكد** — the word-list
+  documentation says CC BY 3.0, while the distributed dataset/Hugging
+  Face copy says CC BY-NC 4.0. Do not use until the exact file's terms
+  are confirmed; if cleared, choose CC BY and attribute.
+- Google Books Ngrams: CC BY 3.0 Unported (Google datasets page and
+  the AWS Open Data registry); frequency; large, attribution required.
+- dwyl/english-words: Unlicense/public domain per the repository
+  LICENSE; broad coverage but noisy and unfiltered; candidate list only.
+Avoid without a license review:
+- SUBTLEX-US: **license غير مؤكد** — the original release says freely
+  available for research, while the openlexicon redistribution says
+  CC BY-SA; commercial-use terms are not clear.
+- Wiktionary/Wiktextract data: CC BY-SA 4.0 (share-alike); the license
+  is confirmed, but the share-alike obligation needs review.
+- COCA/BNC: commercial/research terms; not permissive.
+
+Expected after both changes: visual 194/200, correct/mixed
+1,496/1,496, English full 376/376, REV 164/94/83/34, combined FP
+0/1872 (0% [0, 0.205]). The post-implementation run must reproduce
+these numbers on the CI WASM; any movement is a stop condition.
+
+### Open items
+
+1. **v3 vocabulary:** v3 must include a category of correct standalone
+   two-word Arabic sentences. The current 1,496 correct/mixed cases
+   contain zero exception-eligible spans (correct Arabic has no
+   two-word spans; every mixed two-word span is on a line with a Latin
+   token), so the exception's risk is latent, not measured. The category
+   should vary phrase content (including `من يوم` -> `يوم من`) and line
+   context.
+2. **Product decision:** is the two-word phrase-order behavior worth its
+   risk? All 194 measured visual successes are `FullReverse` with
+   structural evidence; 0/194 are non-`FullReverse`. The exception keeps
+   a behavior with no measured visual gain, and it can flip a correct
+   standalone two-word line whose reversed bigram is a known phrase.
+   Options: keep it (current), or drop it together with the two tests
+   that pin it, as an explicit product decision. Do not decide by
+   editing tests.
