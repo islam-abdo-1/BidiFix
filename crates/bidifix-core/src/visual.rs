@@ -102,6 +102,7 @@ fn repair_line(line: &str, explicit: bool) -> (String, usize) {
     let mut out = String::with_capacity(line.len());
     let mut last = 0usize;
     let mut reversed = 0usize;
+    let line_has_latin = line.chars().any(|ch| ch.is_ascii_alphabetic());
 
     let overrides = explicit_override_ranges(line);
     for (start, end) in arabic_spans(line) {
@@ -110,7 +111,7 @@ fn repair_line(line: &str, explicit: bool) -> (String, usize) {
         let corrected = if overrides.iter().any(|(os, oe)| start < *oe && *os < end) {
             None
         } else {
-            corrected_span(span, explicit)
+            corrected_span_in_line(span, explicit, line_has_latin)
         };
         match corrected {
             Some(corrected) => {
@@ -195,7 +196,14 @@ fn push_trimmed_span(
     }
 }
 
+/// Test/direct-span entry point. The line context is unknown here, so
+/// the two-word pure-Arabic exception is not available; production calls
+/// [`corrected_span_in_line`] with the actual line.
 fn corrected_span(span: &str, explicit: bool) -> Option<String> {
+    corrected_span_in_line(span, explicit, true)
+}
+
+fn corrected_span_in_line(span: &str, explicit: bool, line_has_latin: bool) -> Option<String> {
     // Tatweel-bearing spans are never reversed: elongation is a deliberate
     // styling choice, and reversing around it corrupts words like الـ.
     if span.contains('\u{0640}') {
@@ -293,15 +301,36 @@ fn corrected_span(span: &str, explicit: bool) -> Option<String> {
     let rev_arabic: i32 = full_reverse.split_whitespace().map(arabic_score).sum();
     let structural_ok = rev_arabic >= orig_arabic + 60;
 
-    select_span_candidate(
+    let selected = select_span_candidate(
         original_score,
         original_dict_score,
         words.len(),
         &candidates,
         structural_ok,
         explicit,
-    )
-    .map(|idx| candidates[idx].text.to_string())
+    )?;
+    let candidate = &candidates[selected];
+
+    // Visual-order copying is a structural claim. Without the whole-span
+    // Arabic-score gain, a rewrite is only credible when it makes at least
+    // two more dictionary words readable (20 points). The one exception is
+    // the existing two-word pure-Arabic phrase-order repair: there the
+    // single bigram is the whole order decision. A line with any Latin
+    // token does not get that exception: a two-word Arabic fragment next
+    // to an English word is a correct local order, and its reversed bigram
+    // is not evidence of a visual copy.
+    if vetoes_nonstructural_weak(
+        candidate,
+        original_score,
+        original_dict_score,
+        words.len(),
+        structural_ok,
+        line_has_latin,
+    ) {
+        return None;
+    }
+
+    Some(candidate.text.to_string())
 }
 
 /// Which rewrite of a span produced a candidate text.
@@ -328,6 +357,55 @@ struct SpanCandidate<'a> {
 /// is less than half a word's worth of evidence and counts as a tie.
 const TIE_EPSILON: i32 = 4;
 
+/// Net phrase gain for a candidate, using the same scaling as the
+/// eligibility gate: one matched bigram is the whole order decision in a
+/// two-word span, but only one of several expected chance matches in a
+/// longer span.
+fn candidate_phrase_gain(
+    candidate: &SpanCandidate<'_>,
+    original_score: i32,
+    original_dict_score: i32,
+    span_words: usize,
+) -> bool {
+    // Phrase points are the residual score - dict_score, in 25s.
+    let phrase_count = |score: i32, dict_score: i32| (score - dict_score) / 25;
+    let original_phrases = phrase_count(original_score, original_dict_score);
+    let required_net_phrases = (span_words.saturating_sub(1)).div_ceil(2) as i32;
+    phrase_count(candidate.score, candidate.dict_score) - original_phrases >= required_net_phrases
+}
+
+/// Reject a selected rewrite that claims visual order without whole-span
+/// structural evidence and without a strong dictionary gain.
+///
+/// `dict_score` is 10 points per known word, so `gain >= 20` means the
+/// rewrite makes at least two more dictionary words readable. The only
+/// exception is the existing two-word, pure-Arabic phrase-order repair
+/// (dictionary tie, one net phrase): with one pair, the phrase is the
+/// entire order decision. On a line that contains a Latin token, the
+/// same two-word Arabic fragment is a correct local order, not a visual
+/// copy, so the exception does not apply.
+fn vetoes_nonstructural_weak(
+    candidate: &SpanCandidate<'_>,
+    original_score: i32,
+    original_dict_score: i32,
+    span_words: usize,
+    structural_ok: bool,
+    line_has_latin: bool,
+) -> bool {
+    if structural_ok {
+        return false;
+    }
+    let dict_gain = candidate.dict_score - original_dict_score;
+    if dict_gain >= 20 {
+        return false;
+    }
+    let two_word_exception = span_words == 2
+        && !line_has_latin
+        && dict_gain == 0
+        && candidate_phrase_gain(candidate, original_score, original_dict_score, span_words);
+    !two_word_exception
+}
+
 /// Pure decision: given the original span score and the candidate
 /// rewrites, pick the winning candidate index or `None` (leave the span
 /// unchanged). Extracted from `corrected_span` so the tie rules are
@@ -351,6 +429,12 @@ const TIE_EPSILON: i32 = 4;
 /// qualify structurally (score >= 20 with a large whole-span
 /// Arabic-score gain, computed by the caller): there the gain is
 /// measured over every word's Arabic-score, not one bigram.
+///
+/// This function only decides scores and ties. The caller applies the
+/// non-structural dictionary-gain veto (`vetoes_nonstructural_weak`) to
+/// the selected candidate afterwards; keeping that context-dependent
+/// rule outside this pure decider is why the selector unit tests below
+/// are unchanged.
 ///
 /// Structural precedence: an eligible full grapheme reverse whose
 /// whole-span Arabic-score gain holds wins in both modes when it is
@@ -380,14 +464,9 @@ fn select_span_candidate(
     structural_ok: bool,
     explicit: bool,
 ) -> Option<usize> {
-    // Phrase points are the residual score - dict_score, in 25s.
-    let phrase_count = |score: i32, dict_score: i32| (score - dict_score) / 25;
-    let original_phrases = phrase_count(original_score, original_dict_score);
-    let required_net_phrases = (span_words.saturating_sub(1)).div_ceil(2) as i32;
     let eligible = |c: &SpanCandidate<'_>| {
         let dict_gain = c.dict_score > original_dict_score;
-        let phrase_gain =
-            phrase_count(c.score, c.dict_score) - original_phrases >= required_net_phrases;
+        let phrase_gain = candidate_phrase_gain(c, original_score, original_dict_score, span_words);
         (c.score >= MIN_REVERSE_SCORE
             && c.score > original_score + 10
             && (dict_gain || phrase_gain))
@@ -866,5 +945,123 @@ mod tests {
             "هتتعشى ايه النهاردة يا ماما"
         );
         assert_eq!(run("لوط ىلع اشعلا دعب حلاصتنه"), "هنتصالح بعد العشا على طول");
+    }
+
+    #[test]
+    fn vetoes_correct_arabic_sentence_with_one_word_gain() {
+        // Provenance: `b-cases-full-fp` validation corpus, category
+        // `correct_arabic`. This ten-word span was a visual-stage false
+        // positive: the per-word reverse gained one dictionary word
+        // (+10, `مت` -> `تم`) while the whole-span Arabic score collapsed
+        // from 603 to 215. Without structural evidence, +10 is not enough.
+        let input = "إنه حد لو مقابلتوش ف حياتك تبقى مت ناقص حضن";
+        assert_eq!(run(input), input);
+    }
+
+    #[test]
+    fn vetoes_two_word_arabic_spans_before_a_latin_word() {
+        // Provenance: the same validation corpus, category
+        // `mixed_correct`. Both spans are correct local order, but the
+        // phrase-only gate accepted the reversed bigram because a
+        // two-word span needs one net phrase. Any Latin token on the line
+        // disables the two-word pure-Arabic exception.
+        for input in [
+            "من يوم market ما شوفتو لحد دلوقتے فاكرة كل حاجة حصلت تقريبٱ",
+            "أنا لا office ادعي الفهم أنا بس بنقل نصيحة كان ليها تأثير قوي في حياتي و يمكن تفيد ولو حد واحد",
+        ] {
+            assert_eq!(run(input), input);
+        }
+    }
+
+    #[test]
+    fn two_word_pure_arabic_phrase_order_exception_is_line_scoped() {
+        use super::corrected_span_in_line;
+        assert_eq!(
+            corrected_span_in_line("العالم مرحبا", false, false).as_deref(),
+            Some("مرحبا العالم")
+        );
+        // The same span on a line that also contains Latin text is a
+        // correct two-word fragment, not a visual copy.
+        assert_eq!(corrected_span_in_line("العالم مرحبا", false, true), None);
+    }
+
+    #[test]
+    fn nonstructural_veto_requires_two_dictionary_words_or_the_two_word_exception() {
+        use super::{vetoes_nonstructural_weak, SpanCandidate, SpanKind};
+        let weak = SpanCandidate {
+            kind: SpanKind::WordReverse,
+            text: "ب",
+            score: 85,
+            dict_score: 70,
+        };
+        // +10 in a six-word span: not enough without structural evidence.
+        assert!(vetoes_nonstructural_weak(&weak, 60, 60, 6, false, true));
+        // Structural evidence overrides the dictionary threshold.
+        assert!(!vetoes_nonstructural_weak(&weak, 60, 60, 6, true, true));
+        // +20 (two dictionary words) is enough.
+        let strong = SpanCandidate {
+            kind: SpanKind::WordReverse,
+            text: "ب",
+            score: 85,
+            dict_score: 80,
+        };
+        assert!(!vetoes_nonstructural_weak(&strong, 60, 60, 6, false, true));
+        // Two-word pure-Arabic phrase-order tie is the exception.
+        let phrase_tie = SpanCandidate {
+            kind: SpanKind::WordReverse,
+            text: "ب",
+            score: 85,
+            dict_score: 60,
+        };
+        assert!(!vetoes_nonstructural_weak(
+            &phrase_tie,
+            60,
+            60,
+            2,
+            false,
+            false
+        ));
+        // The same candidate on a line with Latin is vetoed.
+        assert!(vetoes_nonstructural_weak(
+            &phrase_tie,
+            60,
+            60,
+            2,
+            false,
+            true
+        ));
+    }
+
+    #[test]
+    fn nonstructural_veto_decision_is_permutation_invariant() {
+        use super::{select_span_candidate, vetoes_nonstructural_weak, SpanCandidate, SpanKind};
+        fn make() -> [SpanCandidate<'static>; 2] {
+            [
+                SpanCandidate {
+                    kind: SpanKind::WordReverse,
+                    text: "ب",
+                    score: 85,
+                    dict_score: 70,
+                },
+                SpanCandidate {
+                    kind: SpanKind::PerWordReverse,
+                    text: "ج",
+                    score: 80,
+                    dict_score: 80,
+                },
+            ]
+        }
+        fn blocked(candidates: &[SpanCandidate<'_>]) -> bool {
+            let index = select_span_candidate(60, 60, 6, candidates, false, false)
+                .expect("one candidate is eligible");
+            vetoes_nonstructural_weak(&candidates[index], 60, 60, 6, false, true)
+        }
+        assert!(blocked(&make()));
+        let mut reversed = make();
+        reversed.reverse();
+        assert!(blocked(&reversed));
+        let mut rotated = make();
+        rotated.rotate_left(1);
+        assert!(blocked(&rotated));
     }
 }
