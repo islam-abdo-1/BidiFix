@@ -640,11 +640,11 @@ explicit mixed preset already shows no visual gain.
 
 ## E20 — Visual non-structural veto + narrow -aid lemma
 
-Status: visual veto implemented locally; the -aid lemma is pending.
-Not pushed. The pre-code measurements below are on the same 2,734-case
-corpus and the `32de9a8` WASM artifact; the visual numbers come from the
-exact Python replica (validated 1,696/1,696). Post-implementation WASM
-measurement is pending CI.
+Status: implemented locally in two commits; not pushed. The pre-code
+measurements below are on the same 2,734-case corpus and the `32de9a8`
+WASM artifact; the visual numbers come from the exact Python replica
+(validated 1,696/1,696). Post-implementation WASM measurement is
+pending CI.
 
 ### Visual veto: measurements before code
 
@@ -716,6 +716,10 @@ Rule (scoped to the Latin same-script reversal candidate only):
   if the resulting stem is ASCII alphabetic, length >= 2, and in
   EN_WORDS.
 No other inflection rules. No dictionary additions.
+
+Implemented as `is_known_english_word` in `layout.rs`, guarding the
+same-script reversal candidate before it is pushed. `repaid` stays;
+`olleh` and `hsilgne` still reverse.
 
 Measured: 0 false accepts in 2,000 reversed lexicon words (of which
 1,972 are gate-reachable) and 0/2,000 gibberish; 0/662 REV cases

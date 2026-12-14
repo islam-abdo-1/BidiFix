@@ -672,7 +672,15 @@ fn convert_token(
             // letters reversed. Only accept a real dictionary word, and
             // only from four mapped characters up: three-letter reversals
             // collide with other real words (god/dog, live/evil pairs).
-            if info.mapped >= 4 && source_score < SOURCE_KEEP - 10 {
+            // A known English word is already in its intended order; the
+            // narrow -aid -> -ay lemma below also covers inflected forms
+            // such as `repaid`, whose reverse (`diaper`) is a dictionary
+            // word too. Unknown tokens (`olleh`, `hsilgne`) still take the
+            // reversal path.
+            if info.mapped >= 4
+                && source_score < SOURCE_KEEP - 10
+                && !is_known_english_word(token)
+            {
                 push_candidate(
                     &mut candidates,
                     token,
@@ -958,6 +966,29 @@ fn word_in(set: &HashSet<&'static str>, text: &str) -> bool {
 /// Dictionary membership with the same normalisation as `english_score`.
 fn is_dictionary_word(text: &str) -> bool {
     word_in(&EN_WORDS, text)
+}
+
+/// A token that is already a known English word, including the narrow
+/// `-aid -> -ay` lemma used to recognise forms such as `repaid` (whose
+/// reverse, `diaper`, is also a dictionary word). Used only by the
+/// same-script reversal branch: a known word is already in its intended
+/// order and must not be reversed. This is not a general English
+/// morphology layer; the root fix is lexicon coverage (see E20).
+fn is_known_english_word(text: &str) -> bool {
+    let lower = normalized_word(text);
+    if lower.is_empty() {
+        return false;
+    }
+    if EN_WORDS.contains(lower.as_str()) {
+        return true;
+    }
+    let Some(stem) = lower.strip_suffix("aid") else {
+        return false;
+    };
+    if stem.len() < 2 || !stem.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return false;
+    }
+    EN_WORDS.contains(format!("{stem}ay").as_str())
 }
 
 /// True for short candidates whose only dictionary evidence is the large
@@ -2332,5 +2363,34 @@ mod tests {
         assert_eq!(run(&once), once);
         let mixed = run("lvpfh اثممخ");
         assert_eq!(run(&mixed), mixed);
+    }
+
+    #[test]
+    fn recognizes_aid_to_ay_lemma_for_same_script_reversal() {
+        assert!(is_known_english_word("repaid"));
+        assert!(is_known_english_word("repaid."));
+        assert!(is_known_english_word("prepaid"));
+        assert!(is_known_english_word("unpaid"));
+        // `overpay` is absent from the lexicon, so the lemma stays narrow.
+        assert!(!is_known_english_word("overpaid"));
+        assert!(!is_known_english_word("olleh"));
+        assert!(!is_known_english_word("hsilgne"));
+    }
+
+    #[test]
+    fn does_not_reverse_known_english_with_aid_lemma() {
+        // `repaid` -> `diaper` was the only full-sentence English FP in
+        // the 2,734-case validation corpus (category
+        // `correct_english_full`).
+        assert_eq!(run("repaid"), "repaid");
+        let sentence = "Charlotte assured her friend of her satisfaction in being useful, and that it amply repaid her for the little sacrifice of her time.";
+        assert_eq!(run(sentence), sentence);
+    }
+
+    #[test]
+    fn still_reverses_unknown_latin_visual_order_words() {
+        // The guard is narrow: unknown letter-reversed words still convert.
+        assert_eq!(run("olleh"), "hello");
+        assert_eq!(run("hsilgne"), "english");
     }
 }
