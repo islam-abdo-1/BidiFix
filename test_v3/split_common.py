@@ -21,6 +21,7 @@ from pathlib import Path
 SEED_TEST = 20261213
 SEED_VAL = 20261214
 SEED_EN = 20261215
+SEED_EN_FP = 20261216
 
 EDC_PATH = Path(r"C:\Users\islam\Downloads\egyptian_sentences_clean.txt")
 GUT_PATH = Path(r"C:\Users\islam\AppData\Local\Temp\opencode\pride-and-prejudice.txt")
@@ -91,6 +92,58 @@ def english_split():
     n_val = 1000
     test_idx = idx[:n_test]
     val_idx = idx[n_test:n_test + n_val]
+    pick = lambda ids: [sents[i] for i in ids]
+    return pick(val_idx), pick(test_idx)
+
+
+# Common abbreviations that end with a period. The old sentence regex
+# split at these, turning "Mr. Darcy" into two entries and leaving
+# fragments such as "and had Mr." in the English FP pool.
+EN_ABBREVIATIONS = (
+    "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Prof.", "Sr.", "Jr.",
+    "etc.", "e.g.", "i.e.",
+)
+
+
+def english_full_sentences():
+    """Extract sentences without splitting at abbreviations.
+
+    Paragraphs are split first; known abbreviations are masked before
+    the sentence boundary split, so a boundary only happens at terminal
+    punctuation followed by a capital letter (or paragraph end).
+    """
+    text = GUT_PATH.read_text(encoding="utf-8", errors="ignore")
+    start = text.find("It is a truth universally acknowledged")
+    body = text[start:] if start > 0 else text
+    end = body.find("End of the Project Gutenberg")
+    if end > 0:
+        body = body[:end]
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+    out = []
+    seen = set()
+    for para in paras:
+        masked = para
+        for abbr in EN_ABBREVIATIONS:
+            masked = masked.replace(abbr, abbr[:-1] + "\u0001")
+        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z])", masked):
+            sent = sent.replace("\u0001", ".").strip()
+            if sent and sent not in seen:
+                seen.add(sent)
+                out.append(sent)
+    return out
+
+
+def english_fp_split(val_n=2000, test_n=1500):
+    """Validation/test split for the full-sentence English FP pool.
+
+    Separate seed and pool from english_split(): the REV lat->ar cases
+    keep their original split, so only the FP pool changes.
+    """
+    sents = english_full_sentences()
+    idx = list(range(len(sents)))
+    random.Random(SEED_EN_FP).shuffle(idx)
+    test_idx = idx[:test_n]
+    val_idx = idx[test_n:test_n + val_n]
     pick = lambda ids: [sents[i] for i in ids]
     return pick(val_idx), pick(test_idx)
 

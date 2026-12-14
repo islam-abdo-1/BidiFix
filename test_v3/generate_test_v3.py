@@ -27,8 +27,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from split_common import (  # noqa: E402
-    REPO, SEED_EN, SEED_TEST, SEED_VAL, curated_arabic_folded,
-    edc_split, english_lexicon, english_split, fold_ar,
+    EN_ABBREVIATIONS, REPO, SEED_EN, SEED_TEST, SEED_VAL,
+    curated_arabic_folded, edc_split, english_lexicon, english_split,
+    fold_ar,
 )
 
 OUT = Path(__file__).resolve().parent
@@ -161,6 +162,30 @@ def en_pool(lines):
         if any(c in line for c in '"“”‘’;:'):
             continue
         if not re.fullmatch(r"[A-Za-z0-9 ,.'-]+", line):
+            continue
+        out.append(line.strip())
+    return out
+
+
+def en_full_pool(lines):
+    """Full-sentence FP pool: no fragment starts or abbreviation endings."""
+    abbreviations = {a.lower() for a in EN_ABBREVIATIONS}
+    out = []
+    for line in lines:
+        words = line.split()
+        if not (8 <= len(words) <= 25):
+            continue
+        if PII_RE.search(line):
+            continue
+        if any(c in line for c in '"“”‘’;:'):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9 ,.'-]+", line):
+            continue
+        if not line[:1].isupper():
+            continue
+        if not re.search(r"[.!?]$", line):
+            continue
+        if words[-1].lower() in abbreviations:
             continue
         out.append(line.strip())
     return out
