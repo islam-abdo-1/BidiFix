@@ -778,3 +778,52 @@ these numbers on the CI WASM; any movement is a stop condition.
    Options: keep it (current), or drop it together with the two tests
    that pin it, as an explicit product decision. Do not decide by
    editing tests.
+
+## E21 — Resultados بعد الدمج (Commit A + B على main)
+
+تم دمج PR #2 (baseline) ثم PR #1 (الإصلاح) على `main` عبر merge commit عادي، بدون push مباشر إلى `main`، بدون تعديل على أي اختبار موجود (تمت إضافة اختبارات جديدة فقط).
+
+### commit `d3de326` (سماح بـ dead_code على `corrected_span`)
+أُضيف `#[allow(dead_code)]` לדווח `corrected_span` في `visual.rs` لأن الدالة أُصبحت غير مستخدمة في كود الإنتاج (الإنتاج يستدعي `corrected_span_in_line` مع `line_has_latin`)، وتبقى مخصصة لاختبارات الامتداد المباشرة فقط. بدون التعليق، يفشل `cargo clippy -p bidifix-core --all-targets -- -D warnings` على `dead_code` في بناء المكتبة غير التجريبي. هذا هو **التعديل الوحيد في الكودzeit الدمج** بخلاف Commit A و B.
+
+### الأرقام المقاسة على WASM artifact الخاص بـ PR #1 (ضد main الجديد)
+
+| الفئة | n | النجاح | النسبة | Wilson 95% | المتوقع | مطابقة؟ |
+|---|---|---|---|---|---|---|
+| ar→lat كامل (rev_full, ar_to_lat) | 200 | 164 | 82.0% | [76.1, 86.7]% | 164 | ✅ |
+| ar→lat جزئي (rev_partial, ar_to_lat) | 200 | 94 | 47.0% | [40.2, 53.9]% | 94 | ✅ |
+| lat→ar كامل (rev_full, lat_to_ar) | 200 | 83 | 41.5% | [34.9, 48.4]% | 83 | ✅ |
+| lat→ar جزئي (rev_partial, lat_to_ar) | 62 | 34 | 54.8% | [42.5, 66.6]% | 34 | ✅ |
+| **المجموع REV** | **662** | **375** | **56.6%** | **[52.8, 60.4]%** | **164/94/83/34** | ✅ |
+| visual_order | 200 | 194 | 97.0% | — | 194/200 | ✅ |
+| correct_arabic (بدون تغيير) | 748 | 748 | 100% | — | 748/748 | ✅ |
+| mixed_correct (بدون تغيير) | 748 | 748 | 100% | — | 748/748 | ✅ |
+| correct/mixed المجمّع | 1,496 | 1,496 | 100% | — | 1,496/1,496 | ✅ |
+| correct_english_full (بدون تغيير) | 376 | 376 | 100% | — | 376/376 | ✅ |
+| **combined FP (غير REV)** | **1,872** | **1,872** | **0%** | **[0, 0.205]%** | **0/1872** | ✅ |
+
+لا انحراف في أي رقم (حتى حالة واحدة لم تتحرك). تم القياس على artefact WASM الفعلي من تشغيل CI لـ PR #1 ضد main الجديد، باستخدام `fix_text(input, "normal")` على مجموعة `b-cases-full-fp.json` (2,734 حالة).
+
+### ملاحظة منهجية هامة (Dev وليس تعميم)
+
+جميع أخطاء FP التي تم تشخيصها على مجموعة التحقق (validation) هي **نتائج تطوير (dev findings)**، وليست ادعاء بالتعميم على مجتمع غير مرئي. مجموعة التحقق نفسها مستخدمة لضبط العتبة (0.5% gate لا تُحسب على نفس مجموعة التحقق؛ يلزم مجموعة حجز Held-out بعيدة قبل الإعلان عن الحل). أي قراءة للأرقام على أنها "أداء نهائي على مجتمع-wide" هي قراءة خاطئة؛ الأرقام تُعبر عن توافق الكود المنفذ مع النموذج المُصادق عليه على نفس مجموعة التحقق التي بُنيت عليها القرارات.
+
+### تحذير: الجداول المحلية "قبل/'après" غير معتمدة
+
+أي جدول "قبل/'après" يُنتَج محلياً عبر النسخة البيانية (`visual_model.py`) هو **غير معتمد** وليس دليلاً، لأن النسخة البيانية ليست كود Rust الفعلي (لا مترابط محلياً، مرحلة الـ `layout` مضمّنة عبر `include_str!` وقت البناء). لا يُستشهد بهذه الأرقام كإثبات على سلوك الكود النهائي.
+
+### إثبات عدم التقاطع (intersection proof) — مؤجل
+
+الإثبات المطلوب هو: المعجم الجديد ∩ (EDC val + EDC test + pool الإنجليزي val/test + كلمات v1/v2) بعد normalization = 0، بأعداد.
+
+ملف EDC الأصلي (`egyptian_sentences_clean.txt`) غير موجود محلياً تحت المسار المتوقع `C:\Users\islam\Downloads\egyptian_sentences_clean.txt` (تم التحقق: غير موجود). لذلك لا يمكن تشغيل `edc_split()` من `test_v3/split_common.py` لإعادة توليد تقسيم train/val/test محلياً.
+
+**الإثبات مؤجل** حتى توفر ملف EDC الأصلي، أو إعادة توليد التقسيم من السجلات (`data/rebuild_lexicon.log.json` توثق `train_lines=9507, val_lines=1056, test_lines=1173` و `excluded_word_types=3320`)، أو حتى يحدد المستخدم مكان الملف الأصلي.
+
+الدليل الوحيد المتاح حالياً هو التقاطع بين القديم (من HEAD عبر git) والجديد (working tree): `المحذوف ∩ الجديد = 0` (3,252 سطر حُذفت، 0 أضيفت). هذا الإثبات فارقي (فاضي بالتعريف بالنسبة للمحذوفين)، ولا يُعد إثباتاً نهائياً لعدم التقاطع معheldout.
+
+### الحالة النهائية على main
+- HEAD: `f4eb8da` (Merge PR #1)، precedes `a8fd21c` (Merge PR #2).
+- CI على main: Core engine success، WASM build success، Desktop app success.
+- لا v3، ولا segmentation، ولا manual-full، ولا تغيير على الحماية أو البوابة، ولا hard-coding.
+
